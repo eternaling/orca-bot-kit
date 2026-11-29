@@ -24,6 +24,61 @@
 
 ---
 
+## v4.2.0 · 2026-11-30 · 补「工作区归属 / under bot / 改挂」三条可验事实
+
+MINOR：**新增判据**（装法与用法不变）。起因是一次真实失误：2026-11-30 用裸 `new-child` 从 bot 家目录起了项目活，
+`orca worktree ps` 显示 `under bot local bot`，owner 指出「有项目的活要优先挂在项目下」。
+「有项目就用 `new-top-level --repo`」这条判据本来就写在 md 里 —— 缺的不是那条，而是下面三块**能当场核**的解释。
+
+### 1) `under bot <名>` 是血缘标签，不是「归谁」
+
+`orca worktree ps` 表头那截的原文在 `out/cli/workspaces/worktree-ps-format.js` 的 `formatRow`，
+两个分支的字符串是 `home of bot ${row.bot}` 与 `under bot ${row.bot}`；而 `row.bot` 由
+`out/main/chunks/runtime-worktree-ps-summaries-*.js` 的 `d(n,r)` 沿 `getAllWorkspaceLineage()`（**folder 血缘**）
+上溯到某个 bot 家目录得出，**完全不看 `parentWorktreeId`**。结论：项目归属看 `repo` 字段（那次一直是 `repo=orca-bot-kit`），
+`under bot` 只是血缘 —— 旧文没把这两件事分开。
+
+**顺带纠一个容易说错的**：ps 里还有一行 `under <父>`，那是同文件 `lineageLines()` 的 `under ${parent}`，
+取 `names.get(row.parentWorktreeId)`，即**直接父工作区的显示名**（项目主工作区显示名就是 `master`）。
+所以改挂后是 `under bot …` **消失** + `under master` **新出现**，不是同一个标签换名字。
+
+### 2) 从 folder 发起必然记 folder 血缘（不是漏设）
+
+`out/main/chunks/worker-start-method-*.js` 的 `Hn()` 两条分支互斥：folder 发起方只带
+`parentFolderWorkspace:ne.n(i.folderWorkspaceId)`，从 git worktree 发起才带 `parentWorktreeId:a.id`。
+`Hn()` 开头 `if(i?.type==='folder'){…}` 直接返回，所以从 bot 家目录起 `new-child` 必然 under bot。
+
+### 3) 已有的活可以改挂 —— 新增判据
+
+`orca worktree set --worktree "<工区完整 id>" --parent-worktree "<项目主工区完整 id>"`。
+
+2026-11-30 实测（Orca 1.4.282）同一工区前→后：
+
+| 字段 / 显示 | 改挂前 | 改挂后 |
+|---|---|---|
+| `parentWorktreeId` | `null` | `74ffa0e0-…::D:/night/github/orca-bot-kit` |
+| `workspaceLineage.parentWorkspaceKey` | `folder:49c56bbf-…` | `worktree:74ffa0e0-…::D:/night/github/orca-bot-kit` |
+| `worktree ps` | 表头带 `· under bot local bot` | 表头无 `under bot`，新起一行 `under master` |
+
+（`burbot` 工区现在就是这个状态，可现场核：`parent: id:74ffa0e0-…::D:/night/github/orca-bot-kit` + `under master`。）
+
+**`set --no-parent` 也能真脱开（实测）**：从 `parent=folder:49c56bbf-…` 执行后 `parentWorktreeId=null`、`workspaceLineage=null`，
+`under bot` 与 `parent: folder:…` 两行一起消失。源码侧 `removeWorktreeLineage` 同时删
+`worktreeLineageById` 与 `workspaceLineageByChildKey`，folder 血缘一并清掉。
+
+### 一条待复核（本次没核死的）
+
+旧文第 76 行说「`orca worktree create … --no-parent` **不会**脱开 folder lineage」。
+本次在 1.4.282 上用 CLI 做了两组对照（bot 家目录 cwd、我自己的工区 cwd）：**加** `--no-parent` 时
+`parentWorktreeId` 与 `workspaceLineage` 都是 `null`；**同一 cwd 不加**则分别写成 `folder:49c56bbf-…` 与 `worktree:…orca-bot-kit-lineage`。
+即那句话在 **CLI + cwd 推断**这条路径上**没有复现**。原措辞保留不动，只在新条目里标「未核待复核」——
+不排除原测走的是终端 env 里**显式** folder 上下文那条路，那条本次没测。
+
+### 同步范围
+
+`docs/orca-map.md`（第 77–82 行新增 6 条）、`skills/dispatch-worker/SKILL.md`（场地那项补一句，仍只做索引）、
+`README.md`（包版本 4.0.1 → 4.2.0，两处）、`VERSION`、`docs/orca-map.html`（生成物）。`scripts/check.sh` 未动。
+
 ## v4.0.1 · 2026-11-29 · 改版本号规则：判据被推翻不再算 MAJOR
 
 主人给的规矩：**发布要小，少跳第一位，多用后两位。**

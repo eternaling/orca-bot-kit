@@ -1,6 +1,6 @@
 # orca-bot-kit
 
-**包版本 `4.0.1`** · **判据核对基准 Orca `1.4.282`**（判据最后一次逐条核过 Orca 的版本） · **当前对账版本 `1.4.282`**（`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比） · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
+**包版本 `4.2.0`** · **判据核对基准 Orca `1.4.282`**（判据最后一次逐条核过 Orca 的版本） · **当前对账版本 `1.4.282`**（`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比） · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
 
 **给 Orca bot 用的调优包。** 装到 bot 身上之后，它就知道活该怎么派、worker 该怎么看、哪些说法是错的。
 
@@ -25,7 +25,7 @@
 
 | 事实 | 值 | 依据 |
 | --- | --- | --- |
-| 包版本 | `4.0.1` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
+| 包版本 | `4.2.0` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
 | 判据核对基准 / 对账版本 | Orca `1.4.282` | `docs/README.md`、`scripts/build-html.js` 页头、`orca-baseline.txt`；`orca --version` 现查同值 |
 | docs 几份 | **五份** | `scripts/install.ps1` 第 1/4 步的拷贝清单 |
 | 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | 同上，1/4–4/4 共四步 |
