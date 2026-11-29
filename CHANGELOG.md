@@ -73,9 +73,20 @@ MINOR：**新增判据**（装法与用法不变）。起因是一次真实失�
 1. **`create` 回执里的 `workspaceLineage` 不可靠**：实测同一个工区，回执里是 `null`，`orca worktree show --json` 里却是 `folder:49c56bbf-…`。
 2. **`orca worktree list` 根本不返回 `workspaceLineage` 字段**（记录里没这个 key），用它判血缘一律看不到。
 
-用 `show --json` 重核，并把调用方上下文换成真实情形（在 bot 家目录的**终端里**发起，我也是这么造的）：`create --no-parent` 建完**仍带** `workspaceLineage.parentWorkspaceKey=folder:49c56bbf-…`（`capture={source:"orchestration-context",confidence:"explicit"}`），ps 照旧 `· under bot local bot`。先前的「未复现」只覆盖了「普通 shell、仅 cwd 推断」那种上下文。
+用 `show --json` 重核后：`create --no-parent` 在真实情形下**仍带** `workspaceLineage.parentWorkspaceKey=folder:49c56bbf-…`（`capture={source:"orchestration-context",confidence:"explicit"}`），ps 照旧 `· under bot local bot`，所以第 76 行是对的。先前的「未复现」只覆盖了「调用方解析不到工作区、仅 cwd 推断」那种上下文。
 
-**因此新增一条实测坑（本次最值钱的一条）**：判血缘别用 `orca worktree list`，它不返回 `workspaceLineage`，`--no-parent` 与否都显示不出来，会导出「已脱开」的假结论；要用 `orca worktree show --json`。
+**到底什么在决定（三层对照，全部 1.4.282 实测）**：不是 cwd（在 `folder:49c56bbf…` 的终端里发起、cwd 切到与 Orca 无关的 `C:\tmp-orca-probe`，结果不变）；也不是「环境里有没有 `ORCA_*`」（本 worker 的 shell 有 14 个，照样不记）。真正两种：
+
+| 发起方 | `--no-parent` | 血缘 | `capture.source` |
+|---|---|---|---|
+| 终端/会话锚在 `folder:49c56bbf…` | 给 | **写 `folder:49c56bbf-…`**（无效） | `orchestration-context` / `explicit` |
+| 设 `ORCA_WORKSPACE_ID=folder:49c56bbf…` | 不给 | `folder:49c56bbf-…` | `env-workspace` / `inferred` |
+| 同上 | **给** | **一条不写** | — |
+| 普通 shell，无 `ORCA_WORKSPACE_ID`/`ORCA_WORKTREE_ID` | 给 | 一条不写 | — |
+
+即 `--no-parent` 能关掉的是 **cwd 推断**与 **`ORCA_WORKSPACE_ID`/`ORCA_WORKTREE_ID` 那条 env 路**（`worktree.js`：`envParentWorkspace = inferParent ? getEnvParentWorkspace() : undefined`，`inferParent` 含 `&& !noParent`），关不掉的是「调用方本身就被解析成那个工作区」。
+
+**新增两条实测坑**：判血缘别用 `orca worktree list`（不返回 `workspaceLineage` 字段），也别信 `create` 的**回执**（同一工区回执 null、`show` 里是 `folder:…`）；一律回头用 `orca worktree show --json` 核。
 
 另按 owner 纠正：`under bot <名>`（表头 owner）与 `under <父>`（`lineageLines()` 的独立一行）是**两个不同标签**，不能说成「那行从 A 变成 B」——改挂后前者消失、后者出现。
 
