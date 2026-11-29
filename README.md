@@ -1,6 +1,6 @@
 # orca-bot-kit
 
-**包版本 `4.0.0`** · **判据核对基准 Orca `1.4.282`**（判据最后一次逐条核过 Orca 的版本） · **当前对账版本 `1.4.282`**（`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比） · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
+**包版本 `4.0.1`** · **判据核对基准 Orca `1.4.282`**（判据最后一次逐条核过 Orca 的版本） · **当前对账版本 `1.4.282`**（`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比） · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
 
 **给 Orca bot 用的调优包。** 装到 bot 身上之后，它就知道活该怎么派、worker 该怎么看、哪些说法是错的。
 
@@ -25,7 +25,7 @@
 
 | 事实 | 值 | 依据 |
 | --- | --- | --- |
-| 包版本 | `4.0.0` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
+| 包版本 | `4.0.1` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
 | 判据核对基准 / 对账版本 | Orca `1.4.282` | `docs/README.md`、`scripts/build-html.js` 页头、`orca-baseline.txt`；`orca --version` 现查同值 |
 | docs 几份 | **五份** | `scripts/install.ps1` 第 1/4 步的拷贝清单 |
 | 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | 同上，1/4–4/4 共四步 |
@@ -261,13 +261,16 @@ orca-bot-kit/
 
 ## 版本与迭代
 
-知识包也要有版本，不然你分不清手里的判据是不是已经过期。版本号在根目录 `VERSION`，语义按「会不会让人做错事」定（不是软件那套功能/兼容）：
+知识包也要有版本，不然你分不清手里的判据是不是已经过期。版本号在根目录 `VERSION`。
+**总则：少跳第一位，多用后两位。**
 
 | 位 | 什么时候升 | 意味着 |
 |---|---|---|
-| **MAJOR** | 判据被推翻或重写 | 照旧版做会做错事，**必须重学** |
-| **MINOR** | 新增判据 / 新增命令覆盖 / 新增题目 | 旧结论仍对，只是不够全 |
-| **PATCH** | 错字、措辞、出处补齐 | 结论不变 |
+| **MAJOR** | 用法 / 文件清单 / 安装方式不兼容，或结构重写 | 旧版的「怎么装、怎么用」不再成立（例：安装从三样变四样） |
+| **MINOR** | **判据被推翻或重写** / 新增判据 / 新增命令覆盖 / 新增题目 | 内容变了，但装法与用法不变 |
+| **PATCH** | 错字、措辞、出处补齐、规则文字调整 | 结论不变 |
+
+> 判据被推翻 **不再** 算 MAJOR（自 v4.0.1 起）：真会被读的是 CHANGELOG 条目，不是号。
 
 **两个升级触发器**（缺一不可）：
 

@@ -13,7 +13,7 @@
 
 ## 定版信息
 
-- 包版本：见仓库根目录 `VERSION`（当前 `4.0.0`）
+- 包版本：见仓库根目录 `VERSION`（当前 `4.0.1`）
 - 定版日期：2026-11-29
 - **判据核对基准**：Orca **1.4.282**——判据最后一次逐条核过 Orca 的版本（`orca bot list` / `orca repo list` / `orca automations list` / `orca orchestration worker-show` / `agent-context --json` 实测）
 - **当前对账版本**：`orca-baseline.txt` = `1.4.282`——`scripts/drift.sh` 用它跟 `orca --version` 比；两者不等只说明「该对账了」，不等于判据失效（判据是否失效看原文命中数）
