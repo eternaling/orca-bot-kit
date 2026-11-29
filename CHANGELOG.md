@@ -24,6 +24,72 @@
 
 ---
 
+---
+
+## v4.2.0 · 2026-11-30 · 补「工作区归属 / under bot / 改挂」三条可验事实
+
+MINOR：**新增判据**（装法与用法不变）。起因是一次真实失误：2026-11-30 用裸 `new-child` 从 bot 家目录起了项目活，
+`orca worktree ps` 显示 `under bot local bot`，owner 指出「有项目的活要优先挂在项目下」。
+「有项目就用 `new-top-level --repo`」这条判据本来就写在 md 里 —— 缺的不是那条，而是下面三块**能当场核**的解释。
+
+### 1) `under bot <名>` 是血缘标签，不是「归谁」
+
+`orca worktree ps` 表头那截的原文在 `out/cli/workspaces/worktree-ps-format.js` 的 `formatRow`，
+两个分支的字符串是 `home of bot ${row.bot}` 与 `under bot ${row.bot}`；而 `row.bot` 由
+`out/main/chunks/runtime-worktree-ps-summaries-*.js` 的 `d(n,r)` 沿 `getAllWorkspaceLineage()`（**folder 血缘**）
+上溯到某个 bot 家目录得出，**完全不看 `parentWorktreeId`**。结论：项目归属看 `repo` 字段（那次一直是 `repo=orca-bot-kit`），
+`under bot` 只是血缘 —— 旧文没把这两件事分开。
+
+**顺带纠一个容易说错的**：ps 里还有一行 `under <父>`，那是同文件 `lineageLines()` 的 `under ${parent}`，
+取 `names.get(row.parentWorktreeId)`，即**直接父工作区的显示名**（项目主工作区显示名就是 `master`）。
+所以改挂后是 `under bot …` **消失** + `under master` **新出现**，不是同一个标签换名字。
+
+### 2) 从 folder 发起必然记 folder 血缘（不是漏设）
+
+`out/main/chunks/worker-start-method-*.js` 的 `Hn()` 两条分支互斥：folder 发起方只带
+`parentFolderWorkspace:ne.n(i.folderWorkspaceId)`，从 git worktree 发起才带 `parentWorktreeId:a.id`。
+`Hn()` 开头 `if(i?.type==='folder'){…}` 直接返回，所以从 bot 家目录起 `new-child` 必然 under bot。
+
+### 3) 已有的活可以改挂 —— 新增判据
+
+`orca worktree set --worktree "<工区完整 id>" --parent-worktree "<项目主工区完整 id>"`。
+
+2026-11-30 实测（Orca 1.4.282）同一工区前→后：
+
+| 字段 / 显示 | 改挂前 | 改挂后 |
+|---|---|---|
+| `parentWorktreeId` | `null` | `74ffa0e0-…::D:/night/github/orca-bot-kit` |
+| `workspaceLineage.parentWorkspaceKey` | `folder:49c56bbf-…` | `worktree:74ffa0e0-…::D:/night/github/orca-bot-kit` |
+| `worktree ps` | 表头带 `· under bot local bot` | 表头无 `under bot`，新起一行 `under master` |
+
+（`burbot` 工区现在就是这个状态，可现场核：`parent: id:74ffa0e0-…::D:/night/github/orca-bot-kit` + `under master`。）
+
+**`set --no-parent` 也能真脱开（实测）**：从 `parent=folder:49c56bbf-…` 执行后 `parentWorktreeId=null`、`workspaceLineage=null`，
+`under bot` 与 `parent: folder:…` 两行一起消失。源码侧 `removeWorktreeLineage` 同时删
+`worktreeLineageById` 与 `workspaceLineageByChildKey`，folder 血缘一并清掉。
+
+### 一条更正：我先前核错了（本版未发布，合并进同一节）
+
+我先前的结论是「`create --no-parent` 在 CLI + cwd 推断路径上未复现旧文第 76 行」，并把它标了「未核待复核」。**这是我核错了，第 76 行是对的**，两处原因：
+
+1. **`create` 回执里的 `workspaceLineage` 不可靠**：实测同一个工区，回执里是 `null`，`orca worktree show --json` 里却是 `folder:49c56bbf-…`。
+2. **`orca worktree list` 根本不返回 `workspaceLineage` 字段**（记录里没这个 key），用它判血缘一律看不到。
+
+用 `show --json` 重核后：`create --no-parent` 在真实情形下**仍带** `workspaceLineage.parentWorkspaceKey=folder:49c56bbf-…`（`capture={source:"orchestration-context",confidence:"explicit"}`），ps 照旧 `· under bot local bot`，所以第 76 行是对的。先前的「未复现」只覆盖了「调用方解析不到工作区、仅 cwd 推断」那种上下文。
+
+**实测规则**：从 Orca 的**终端**（调用方锚在某个工作区）发起 `create --no-parent` 时，**照样记父级血缘、`--no-parent` 不起作用**。同一命令只换 cwd 三处发起（`C:\Users\night\.orca\bots\local-bot`、`D:\night\github\orca-bot-kit`、`/tmp`），`show --json` 都得到 `workspaceLineage.parentWorkspaceKey=folder:49c56bbf-…`、`capture.source=orchestration-context`；另一组「锚在 folder 上的终端 + cwd 指到无关目录 `C:\tmp-orca-probe`」对照同样记 folder 血缘 → **cwd 不是因素**。要真正脱开用 `worktree set --no-parent`（事后改，实测有效）或 `worker-start --worktree new-top-level`。
+
+**为什么会被绕过：未核，别断言。** 已知只有一条：CLI 侧 `inferParent = !explicitParentWorktree && !explicitParentWorkspace && !noParent`、`inferredParent: envParentWorkspace`（`out/cli/workspaces/worktree.js`），`--no-parent` 时这条路是空的；而实测仍写了血缘，说明另有写入路径（`worktree-create-params` 里的 `callerTerminalHandle`，来源枚举含 `terminal-context` / `orchestration-context`），**该路径未查证**。因此两个反向判据都不成立：**别用「有没有 `ORCA_*` 变量」判断**（反例：本 worker 的 shell 有 14 个，从 bot 家目录发起 `create --no-parent` 仍一条血缘不写），**也别用「cwd 在哪」判断**（三种 cwd 结果一致）。
+
+**新增两条实测坑**：判血缘别用 `orca worktree list`（不返回 `workspaceLineage` 字段），也别信 `create` 的**回执**（同一工区回执 null、`show` 里是 `folder:…`）；一律回头用 `orca worktree show --json` 核。
+
+另按 owner 纠正：`under bot <名>`（表头 owner）与 `under <父>`（`lineageLines()` 的独立一行）是**两个不同标签**，不能说成「那行从 A 变成 B」——改挂后前者消失、后者出现。
+
+### 同步范围
+
+`docs/orca-map.md`（第 77–83 行新增 7 条）、`skills/dispatch-worker/SKILL.md`（场地那项补一句，仍只做索引）、
+`README.md`（包版本 4.1.0 → 4.2.0，两处）、`VERSION`、`docs/orca-map.html`（生成物）。`scripts/check.sh` 未动。
+
 ## v4.1.0 · 2026-11-30 · 装完 ≠ 生效：把「技能进会话」的每一道门写进安装与验收（附 41 个 agent 的支持边界）
 
 **发现的问题**：判据全部正确、五个目标路径全在、内容与仓库逐字一致，但那个 bot **一句话验答反了**。查下去不是判据错，是技能从来没进过会话。

@@ -22,7 +22,7 @@ description: >-
 | 2 | **东西在哪台机器**：本机是默认，可写 `--environment local` 钉住；另一台机器用 `--on <saved-environment>`（已保存的配对 server，不是 ssh 地址）。**有哪些、id 叫什么：`orca host list`**（实测本机只有 `local` 一条）。⚠️ 两个**不同维度**，可以同时给；取值与原文见 md「参数取值」 | 第 3 步 |
 | 3 | **材料可达**：要读的文件在目标机的哪个绝对路径；长文档一律内联原文 | 第 3 步 |
 | 4 | **agent 与模型**：`--agent`（`such as`，开放）；`--model provider/id`；`--effort off/minimal/low/medium/high/xhigh/max`（七个值；省略号写法不能当枚举依据） | 第 4 步 |
-| 5 | **场地**：`--worktree` 四值；一个工作区只放一个写手。**有目标项目 → `new-top-level --repo <项目>`（直接归项目，项目视图看得到）；bot 自己的活 → `new-child`（挂 bot folder）。**⚠️ 代价：归项目的活不出现在 `bot work list` 的 `workspaces` 栏（台账 items 不受影响）。`new-child` 只看得到已提交内容，主检出有未提交改动时要么先提交、要么在 spec 里声明基线 | 第 4 步 |
+| 5 | **场地**：`--worktree` 四值；一个工作区只放一个写手。**有目标项目 → `new-top-level --repo <项目>`（直接归项目，项目视图看得到）；bot 自己的活 → `new-child`（挂 bot folder）。**`under bot <名>` 只是血缘标签，不是归属（项目看 `repo` 字段）。已存在的工区挂错了：`worktree set --parent-worktree` 改挂（md 里附实测前后对比）。**⚠️ 代价：归项目的活不出现在 `bot work list` 的 `workspaces` 栏（台账 items 不受影响）。`new-child` 只看得到已提交内容，主检出有未提交改动时要么先提交、要么在 spec 里声明基线 | 第 4 步 |
 
 **`--on` 的两个硬限制**：① 它只换 worker 所在的 server，**不保证读得到另一台机器的目录**；② **远程不能用 `current`**，远程可用 **exact remote selector / `new-child` / `new-top-level`** 三选（后两者需远程的 `--repo`）。原文与参数取值集合全在 md「参数取值」+「另外三条硬限制」，本文件不存副本。
 
