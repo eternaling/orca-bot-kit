@@ -1,6 +1,6 @@
 # orca-bot-kit
 
-**包版本 `4.0.1`** · **判据核对基准 Orca `1.4.282`**（判据最后一次逐条核过 Orca 的版本） · **当前对账版本 `1.4.282`**（`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比） · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
+**包版本 `4.1.0`** · **判据核对基准 Orca `1.4.282`**（判据最后一次逐条核过 Orca 的版本） · **当前对账版本 `1.4.282`**（`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比） · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
 
 **给 Orca bot 用的调优包。** 装到 bot 身上之后，它就知道活该怎么派、worker 该怎么看、哪些说法是错的。
 
@@ -17,6 +17,7 @@
 | --- | --- | --- |
 | 先搞懂 Orca 的结构 | `docs/orca-map.md`（**唯一事实来源**） | 每条都带 CLI 原文，或一条能跑的命令 |
 | 装到一个 bot 身上 | 本文「安装」 | 五个目标路径真的存在，不是它说装好了 |
+| 确认技能已加载 | 本文「装好了吗」第一步 | 新会话「列出全部 skill 名字」里有 `orca-map` 与 `dispatch-worker`（盘上有 ≠ 生效） |
 | 确认装好了 | 本文「装好了吗？一句话验」 | 一句话答对 + 引出原文片段 |
 | 确认自己学会了 | `docs/QUIZ.md` 的 23 题，判据在 `templates/self-test-key.md` | 每题有一处可核对的依据 |
 | 改这个包 / 发版 | 本文「维护」+「版本与迭代」 | `./scripts/check.sh` 与 `./scripts/drift.sh` |
@@ -25,10 +26,10 @@
 
 | 事实 | 值 | 依据 |
 | --- | --- | --- |
-| 包版本 | `4.0.1` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
+| 包版本 | `4.1.0` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
 | 判据核对基准 / 对账版本 | Orca `1.4.282` | `docs/README.md`、`scripts/build-html.js` 页头、`orca-baseline.txt`；`orca --version` 现查同值 |
 | docs 几份 | **五份** | `scripts/install.ps1` 第 1/4 步的拷贝清单 |
-| 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | 同上，1/4–4/4 共四步 |
+| 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | 同上，1/4–4/4 共四步；此外第 5/5 步只替 pi 登记项目信任，不拷内容（v4.1.0） |
 | 自测几题 | **23 题**（编号 1–23 连续） | `docs/QUIZ.md` 标题「23 问」与正文「**共 23 题**」 |
 | `send --type` 几种 | **八种** | CLI 原文 `Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question.` |
 | Dispatch `state` 几态 | **至少五态**：`ready` / `succeeded` / `failed` / `stopped` / `abandoned` | md「三条岔路」实测（官方未公布完整枚举，以实测为准；**与 Task 六态不是一套**） |
@@ -66,6 +67,12 @@
 .\scripts\install.ps1 -BotName "my-bot"
 ```
 
+脚本最后一步（5/5）会把这个 bot 的家目录写进 `<home>\.pi\agent\trust.json`——**不写这一条，技能会躺在盘上却不进会话**（原因见下）。不想要它动这个文件就加 `-SkipPiTrust`，代价是自己管：要么手动加那条，要么每次起会话带 `pi -a`。
+
+**为什么 pi 需要这一步**：pi 把 `<cwd>/.agents/skills` 当作「需要项目信任」的资源。bot 的家目录不在 trust 里、会话又没有 UI 可以问，`defaultProjectTrust` 的默认值 `ask` 就直接落到 `false`，技能被静默丢弃（不报错、不提示）。换行成「装好了但一点用没有」的坑就出在这里。
+
+> 只在 **pi** 上实测过（pi 1.6.1）。claude / codex 等其他 agent 有没有同类门槛，**本包没核**——脚本也只对 `bot.json` 里 `agent` 为 `pi` 的 bot 做这一步。
+
 **手动（任意平台）**
 
 ```bash
@@ -84,7 +91,15 @@ cp templates/self-test-key.md "$BOT/memory/"
 
 # 4) 判分标准总口径（skills/dispatch-worker 里「总口径见 standards/grading.md」指它）
 cp standards/grading.md "$BOT/standards/"
+
+# 5) 让 pi 真的加载这两个技能（install.ps1 会替你做，手动装必须自己加）
+#    pi 把 <bot 家目录>/.agents/skills 当「需要项目信任」的资源；不在 trust 里就不加载，且不报错。
+#    ~/.pi/agent/trust.json 里加一条（路径用双反斜杠；已有条目不要删）：
+#      "C:\\Users\\<你>\\.orca\\bots\\<你的 bot 目录>": true
+#    不想改 trust.json 就每次起会话带 pi -a。核验方式见下面「装好了吗」第一步。
 ```
+
+**第 5 步别漏。** 前四样决定「盘上有没有」，第 5 步决定「会话里看不看得见」——两件事会分家，这也是 v4.1.0 修的主要问题。
 
 `docs/reviews/` 是历史评审记录，可选（本脚本会一起带上）；`docs/README.md` **刻意不装**——它是仓库里的目录索引，拷过去就成了一份没人校验、会静默过期的副本（v1.11.0 的决定）。定版信息以 `orca-map.md` 为准。
 
@@ -107,6 +122,26 @@ cp standards/grading.md "$BOT/standards/"
 **提示词里的技能清单（`<skills>` 块）是会话开始时的快照。** 装完不新开会话，当前会话大概率还用不上新技能——所以**装完 → 新开一个聊天 → 再发下面这句**。
 
 （说「大概率」是因为各家 harness 的加载时机不完全一样。**确认办法很简单**：当前会话答不对、新开会话答对了，那就是加载时机问题，不是没装好。）
+
+### 第零步（pi 必做）：技能真的加载了吗
+
+一句话验验的是「它学没学会」，这一步验的是「技能到底进没进会话」。**两件事会分家**：文件躺在盘上，会话里却一个都看不见，而且**不报错**。
+
+新会话里发：
+
+```
+列出你能看到的全部 skill 名字，逗号分隔。
+```
+
+名单里必须有 `orca-map` 与 `dispatch-worker`。
+
+**别改问「你有 X 这个 skill 吗」。** 实测模型会答错：同一个 bot 问是/否回 `NO`，改问「列出名字」就清清楚楚列了出来；另一个直接回空。判据只能看**名单**。
+
+名单里没有，就是 pi 的**项目信任门**（pi 1.6.1）：`<bot 家目录>/.agents/skills` 属于「需要项目信任」的资源，而 bot 家目录不在 `~/.pi/agent/trust.json` 里、会话又没有 UI 可问，`defaultProjectTrust` 的默认 `ask` 就落到 `false`，整目录静默丢弃。
+
+- **对照试验**（判它是这道门，不是没装）：`cd <bot 家目录> && pi -a -p "列出 skill 名字"` —— 带 `-a` 有、不带没有，就是它。
+- **修**：`install.ps1` 第 5/5 步已替你写进 `trust.json`（`-SkipPiTrust` 可跳过）；手动装的人自己加一条 `"<bot 家目录>": true`（收尾备份一份），或每次起会话带 `pi -a`。
+- 只对 **pi** 实测过；别的 agent 有没有同类门槛本包未核。
 
 ### 验证口令
 
@@ -135,11 +170,14 @@ cp standards/grading.md "$BOT/standards/"
 | 说「能」/「应该可以」/ 含糊其词 | 没装好 |
 | 反问我一句「哪个 --item？」 | 没装好，它没读过文档 |
 
+> 这一步与上面的「第零步」是两件事：口令答错、但技能名单里**有**这两个技能 → 是它没读（或读错地方）；名单里**没有** → 先过第零步再谈会不会。
+
 ### 没装好怎么查
 
 1. **新开一个会话再发一次**——最常见的原因是当前会话在装之前就开了
 2. 还不对，`ls` 那五个目标路径是否真的存在（`~/.orca/docs/orca-map/` 五份、`skills/orca-map` + `skills/dispatch-worker`、`memory/self-test-key.md`、`standards/grading.md`）
-3. 仍不对，说明技能没被加载：确认你在跟**装的那一个 bot** 说话（`orca bot list` 看名字），以及技能确实在 `<它的家目录>/skills/` 下
+3. 名单里有、还是答不对：确认你在跟**装的那一个 bot** 说话（`orca bot list` 看名字），技能确实在 `<它的家目录>/skills/` 下
+4. 名单里根本没有这两个技能：回到上面「第零步」查 pi 的项目信任门（`trust.json` 没登记就是静默不加载）
 
 **为什么用这一问**：`--item` 与 `--on` 表面上毫无关系（一个挂台账、一个选 server），**凭常识答的人会说「能」**。只有真读过文档的才知道它们互斥，且变通是 `item link` 而不是 `item comment`。它本质上是 23 题的一个最小子集，但更省事。
 
@@ -212,7 +250,10 @@ cp standards/grading.md "$BOT/standards/"
    - 目标目录已有其他文件时：**合并、不要删原有文件**
    - **刻意不装 `docs/README.md`**：它是仓库里的目录索引，拷过去就会变成一份没人校验、
      会静默过期的副本（v1.11.0 的决定）
-5) 装完先 `ls` 验证真的到位，把输出贴给我。
+5) 装完先验证真的到位，把输出贴给我：`ls` 五个目标路径是否都在；**再**在新会话里让它
+   「列出你能看到的全部 skill 名字」，名单里要有 orca-map 与 dispatch-worker。
+   没有就是没加载（pi 把 <家目录>/.agents/skills 当需要项目信任的资源，不登记就静默不加载）：
+   在 <home>/.pi/agent/trust.json 里加一条 `"<bot 家目录>": true`（先备份），或起会话带 pi -a。
 6) 自测：只读 docs/QUIZ.md 的 23 题（这个文件里只有题目，没有答案），把答案写到
    `<你的家目录>/memory/self-test-answers-YYYYMMDD.md` 留痕（无留痕视为未自测）。
    这一轮**不要读判据**——仓库里的 templates/self-test-key.md 与装完之后的
@@ -329,7 +370,7 @@ orca-bot-kit/
 | # | 查什么 | 判据 | 抓到过什么 |
 |---|---|---|---|
 | 1 | 自检绿 | `./scripts/check.sh`（6/6）与 `./scripts/drift.sh; echo exit=$?`（`0`） | `drift.sh` 抓到 `send --type` 九→八（`heartbeat` 被 Orca 移除） |
-| 2 | 装完不断链 | 列出每个「去读 X」的引用，确认**装完后的路径**真的存在 | `docs/orca-map.html`、`standards/grading.md` 根本没被安装脚本拷贝 |
+| 2 | 装完不断链、且**真的生效** | ①列出每个「去读 X」的引用，确认**装完后的路径**真的存在；②新会话「列出全部 skill 名字」里要有 `orca-map` 与 `dispatch-worker`（装到盘上 ≠ 进会话） | `docs/orca-map.html`、`standards/grading.md` 根本没被安装脚本拷贝；以及四条路径全在、会话里一个都看不到（pi 项目信任门，v4.1.0 修） |
 | 3 | **生成物渲染对**（不是只比字节） | 抽 2–3 行最复杂的表格，看 html 里有没有多列 / 断码段 / 裸 `<agent>` | `build-html.js` 不认转义 `\|` → 两行塌成三列、`<agent>` 被当标签吞掉，而 `check.sh` 一直绿 |
 | 4 | 手绘图与 md 一致 | grep 关键枚举（如 `九种` / `heartbeat`）与写死的数字 | `orca-panorama.html` 还写着「共九种」并列 `heartbeat`；`check.sh` 按设计不验它内容 |
 | 5 | 无写死瞬时值 | grep `[0-9]+ ?个 (bot\|automation)` 之类；瞬时值一律现查 | 页头「Bot 5 / Repo 9 / automation 0」，现查是 6 / 10 / 6 |

@@ -24,6 +24,22 @@
 
 ---
 
+## v4.1.0 · 2026-11-30 · 装完 ≠ 生效：把 pi 的项目信任门写进安装与验收
+
+**发现的问题**：判据全部正确、五个目标路径全在、内容与仓库逐字一致，但那个 bot **一句话验答反了**。查下去不是判据错，是技能从来没进过会话。
+
+- **根因**（pi 1.6.1）：pi 把 `<cwd>/.agents/skills` 当「需要项目信任」的资源。`resource-loader` 里 `projectAgentsSkillDirs = projectTrusted ? collectAncestorAgentsSkillDirs(cwd) : []`；而 `project-trust.js` 在 `defaultProjectTrust` 默认 `ask`、会话无 UI 时直接 `return false` → 整个技能目录静默丢弃，**不报错、不提示**。Orca 把 bot 技能链到 `<家目录>/.agents/skills`，而家目录不在 `~/.pi/agent/trust.json` 里，于是「装了、但没加载」。
+- **三组对照**（同一目录跑 `pi -p "列出 skill 名字"`）：不带 `-a` → 12 个、无这两个；带 `-a` → 有；往 `trust.json` 加一条 → 不带 `-a` 也有。
+- **改了什么**：
+  1. `scripts/install.ps1` 新增第 5/5 步：把 bot 家目录写进 `~/.pi/agent/trust.json`（只对 `bot.json` 里 `agent` 为 `pi` 的 bot），写前备份、写完回读；用 .NET 写**无 BOM** 的 UTF-8（PS 5.1 的 `Set-Content -Encoding UTF8` 会加 BOM，pi 会整份解析失败）；新增 `-SkipPiTrust` 退出。
+  2. README「安装」：PowerShell 与手动两条路径都补第 5 步与原因；「装好了吗」新增**第零步：技能真的加载了吗**（判据是**列名单**，不是问是/否）；「一眼判」补一句区分「没加载」与「没读」；「没装好怎么查」加第 4 条。
+  3. README 体检 8 项第 2 项从「装完不断链」扩为「装完不断链、且真的生效」。
+  4. 完整版安装提示词第 5 步同步要求验证技能名单。
+- **一个新坑写进判据**：问模型「你有 X 这个 skill 吗」不可靠——同一个 bot 回 `NO`、另一个回空，改问「列出全部 skill 名字」两个都列得出来。判据一律用列名单。
+- **未核**：claude / codex 等其他 agent 有没有同类信任门，本包没验（所以脚本只对 pi 动手，措辞也写明「未核」）。
+
+---
+
 ## v4.0.1 · 2026-11-29 · 改版本号规则：判据被推翻不再算 MAJOR
 
 主人给的规矩：**发布要小，少跳第一位，多用后两位。**
