@@ -36,6 +36,8 @@ foreach ($f in @("orca-map.md","orca-map.html","orca-panorama.html","orca-workfl
 if (Test-Path (Join-Path $Repo "docs\reviews")) {
     Copy-Item (Join-Path $Repo "docs\reviews") $DocsDir -Recurse -Force
     Write-Host "   reviews\"
+    # reviews/ 自己没有「不作依据」声明就会过期：里面的瞬时数字与旧结论都是当时的，不是现在的
+    Write-Host "     （历史评审记录，不是判据；可能含过期数字与已被推翻的结论，事实一律看 orca-map.md）" -ForegroundColor DarkGray
 }
 
 Write-Host "== 2/4 技能 -> $BotDir\skills" -ForegroundColor Cyan

@@ -19,10 +19,10 @@ description: >-
 | # | 查什么 | 对应主路 |
 |---|---|---|
 | 1 | **值不值得派**：能当场验证的小事自己做 | 第 2 步 |
-| 2 | **东西在哪台机器**：本机是默认，可写 `--environment local` 钉住；另一台机器用 `--on <saved-environment>`（已保存的配对 server，不是 ssh 地址）。⚠️ 两个**不同维度**，可以同时给；取值与原文见 md「参数取值」 | 第 3 步 |
+| 2 | **东西在哪台机器**：本机是默认，可写 `--environment local` 钉住；另一台机器用 `--on <saved-environment>`（已保存的配对 server，不是 ssh 地址）。**有哪些、id 叫什么：`orca host list`**（实测本机只有 `local` 一条）。⚠️ 两个**不同维度**，可以同时给；取值与原文见 md「参数取值」 | 第 3 步 |
 | 3 | **材料可达**：要读的文件在目标机的哪个绝对路径；长文档一律内联原文 | 第 3 步 |
 | 4 | **agent 与模型**：`--agent`（`such as`，开放）；`--model provider/id`；`--effort off/minimal/low/medium/high/xhigh/max`（七个值；省略号写法不能当枚举依据） | 第 4 步 |
-| 5 | **场地**：`--worktree` 四值；一个工作区只放一个写手 | 第 4 步 |
+| 5 | **场地**：`--worktree` 四值；一个工作区只放一个写手。**有目标项目 → `new-top-level --repo <项目>`（直接归项目，项目视图看得到）；bot 自己的活 → `new-child`（挂 bot folder）。**⚠️ 代价：归项目的活不出现在 `bot work list` 的 `workspaces` 栏（台账 items 不受影响）。`new-child` 只看得到已提交内容，主检出有未提交改动时要么先提交、要么在 spec 里声明基线 | 第 4 步 |
 
 **`--on` 的两个硬限制**：① 它只换 worker 所在的 server，**不保证读得到另一台机器的目录**；② **远程不能用 `current`**，远程可用 **exact remote selector / `new-child` / `new-top-level`** 三选（后两者需远程的 `--repo`）。原文与参数取值集合全在 md「参数取值」+「另外三条硬限制」，本文件不存副本。
 
@@ -47,6 +47,8 @@ description: >-
 - 临时报告一律放 `Temp`，不往 bot 家目录丢
 - `--spec-file <path>` 传 spec，不要用 heredoc
 - **别强求它写本机绝对路径**：有的模型会卡在「我写不了别的机器的路径、只肯写自己 workspace」上原地打转。折中：结论写进**最终回复**，文件报告当可选项。
+- **留一行让它报「你没列出的问题」**：`发现我没列出的不一致，单独列一节报，不许悄悄改也不许悄悄放过`。实测这条让两轮 worker 自己多报了 3 个既有 bug（安装脚本缺 BOM、生成器不认转义竖线、写死瞬时值），而这些正是 spec 没覆盖到的地方。
+- **派它「审仓库 / 改仓库」时，spec 里必须写基线**：`new-child` / `new-top-level` 都从**已提交的**分支切出，主检出里未提交的改动它看不见。实测代价：一次「审 23 题与文档是否同步」的派活，worker 读的是上一个提交，**报回来的 5 条里多条早已在工作副本里改过**，白费一轮。要么**先提交**，要么在 spec 里写明「基线是 commit `<sha>`，不是最新」。
 
 ## 派发命令
 
@@ -64,12 +66,12 @@ orca orchestration worker-start --environment local \
 
 ## 三条岔路 → 口径在 md
 
-**处置口径（两套状态名、`lost` 先别动、重试要重述四组、改了 spec 算新 Task）只在
+**处置口径（两套状态名、`lost` 先别动、重试要重述位置、改了 spec 算新 Task）只在
 `orca-map.md`「三条岔路」那一节。** 本文件只留动作：
 
 1. `orca orchestration worker-show --dispatch <id>` —— 先看清 `state` / `liveness` / `stopReason`
 2. `orca orchestration worker-read --dispatch <id> --source transcript` —— 看它到底干了什么
-3. 该停就 `worker-stop --dispatch <id>`；该问就 `orchestration reply`；该重试就按 md 的规则重述四组
+3. 该停就 `worker-stop --dispatch <id>`；该问就 `orchestration reply`；该重试就按 md 的规则**重述 `--on` / `--worktree`**（`--agent` / `--model` / `--effort` 会自动继承，不用重述）
 4. 主人拍板的，设 Item 的 Needs you
 
 ⚠️ 一条最容易搞错、已写进 md 和 QUIZ 的：`worker-show` 的 `state` 是 **Dispatch** 的状态，
@@ -79,12 +81,22 @@ orca orchestration worker-start --environment local \
 ## 验收
 
 - 看**实际改动 + 测试证据 + 剩余事项**，不看它说得多漂亮。
+- **复核 = 复现，不是读报告。** 挑最关键的一两条结论，**自己重跑同一条命令**（它报 6/6，你就再跑一遍 6/6）。它真交了多少证据，你得能自己跑出同样的数。
+- **「生成 / 渲染」类结论必须做前后对照**：修复前那份与修复后那份各跑一次。只看「现在是对的」证明不了「刚才错在哪」。实测：`check.sh` 六项全绿，而 `build-html.js` 把表格里两行渲染成了三列、`<agent>` 被当标签吞掉——检查脚本绿 ≠ 结果对。
+- **它说「全绿」时，重点看它没验的部分。** 实测：一份「heartbeat 计数为 0」的报告是真话，但它 grep 时带了 `--include=*.md`，把手绘 `*.html` 漏了，结论因此不完整。
 - **不一定都开 PR**：`改→验证→报告` 也算交付完；没有 PR 不等于没干完。
 - 判断它**有没有可交互终端**：`worker-read --source terminal` 被拒
   （`archive_unavailable: … has no terminal output; read it with --source auto or --source transcript`）
   → 无终端；读内容一律 `--source auto`。判据与「`structworker_` 字段不算证据」的解释只在 md 口径 3。
 - `worker-read` 可能被 `Oversized transcript text was clipped` 截掉尾部（实测 13.7KB 的报告只取到 6.2KB）。拿不到全文就 `orchestration send` 让它**自己写文件**，别跟 cursor 死磕（换来源报 `source_changed`）。
 - 按风险决定要不要再开 reviewer；**写的人不该自己给自己判过**。
+
+### 被拦下来怎么办
+
+被安全钩子或权限请求拦下时（实测：`git tag -d` 被 CC 的 `git.tag-delete` 规则拦掉），**停下来报告，由 bot 决定**。
+只有「结果完全等价 + 可回滚 + 不碰被保护的对象」三条同时成立，才可以自行改道，并在报告里单独写「偏离 + 原因 + 为什么等价」。
+换条路绕过去不行：这次拦的是删 tag（无害、可逆），下次可能是删文件、停服务、改远端历史。
+（与 md「要授权」那一节不矛盾：`deny` 说的是它**不会卡死**、会带着理由继续跑；这里说的是**不许绕**。）
 
 ## 收尾
 

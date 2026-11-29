@@ -242,7 +242,7 @@ const html = `<!doctype html>
 <div class="card">
 <header class="bar">
   <span class="badge">v${esc(version)}</span><span class="badge">md 指纹 ${esc(fingerprint)}</span>
-  <span class="badge">判据核对基准 Orca 1.4.281</span>
+  <span class="badge">判据核对基准 Orca 1.4.282</span>
   <div class="gen"><b>本文件由 <code>node scripts/build-html.js</code> 生成，不要手改。</b>
   内容与 <code>docs/orca-map.md</code> 同步（指纹不一致时 <code>check.sh</code> 会失败）。
   想看结构关系示意图，见 <code>orca-panorama.html</code> / <code>orca-workflow.html</code>（手工绘制，可能落后于 md）。</div>

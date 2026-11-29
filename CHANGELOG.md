@@ -17,10 +17,80 @@
 3. 改 `VERSION`
 4. `git commit` → `git tag vX.Y.Z` → `git push origin master --tags`
 
-**事实基准会过期**：文档里的判据是照 **Orca 1.4.281** 的 `agent-context` schema 核出来的。Orca 升级后，
+**事实基准会过期**：文档里的判据最后一次逐条核过的是 **Orca 1.4.282**（当前对账版本见 `orca-baseline.txt`；1.4.281 → 1.4.282 只对账、判据未变）。Orca 升级后，
 涉及 CLI 行为的判据要重新核一遍再决定升哪一位——升级本身不算版本变更，判据变了才算。
 
 ---
+
+## v4.0.0 · 2026-11-29 · 一天八轮实测把判据拉回现实（4 处判据被推翻）
+
+这一版不是措辞微调：有 **4 条判据被实证推翻**，照旧版做会做错事，所以升 MAJOR。
+全部结论都来自「按本包流程在本机真派活、真跑命令」，不是读文档推的；每条都注明了复现方式。
+
+### 1) 判「worker 在等人」的判据，从 `agentWait` 换成 `attention`
+
+旧版让人去 `worker-show --full` 里找 `observation.agentWait`。实测（1.4.281 / 1.4.282 都验）：
+
+- 那个 worker **正卡着等我回答**时，`--json` 里 **连 `observation` 键都没有**；`--json --full` 里有 `observation` 但只有 `{status, exactWorker, addressable}`，**`agentWait` 40/40 缺席**
+- `--full` 文本也不给字段名，固定打 `Interactive wait: unknown (not evaluated)`
+- 真正会翻的信号是 **`worker-show --json` 的 `attention` 含 `input`**（干活时该键根本不出现）；回答后立刻变 `none`。次选：`--full` 的 `Next action` 从 `none` 变自指的 `worker-show`
+- ⚠️ **别用 `--full` 的 `Attention:` 行**：它不过滤，已完成的 worker 也显示 `root_completion`
+- `waitingOnHuman` **恒为 `unknown`**（实测 52/52，含 ready/succeeded/stopped/failed），成因是 `agentWait` 从不评估，与结局无关
+
+### 2) `--retry-of` 的继承范围，旧版写反了
+
+旧版写「`--on` / `--worktree` / `--agent`（`--terminal`）**四组都要重述**」。原文是：
+
+> `does not inherit placement; repeat the intended --on/worktree choices (without --terminal, --agent defaults from the retried Dispatch, and --model/--effort carry over as a unit when neither is passed and supported on the retry target)`
+
+即 **位置要重述，`--agent` 反而会自动继承**，`--model`/`--effort` 也整体继承（实测：只给 `--task`+`--retry-of`+`--worktree`，新 dispatch 仍是 `pi / deepseek-v4.1-flash / high`）。
+另补两条旧版完全没写的：**重试远程拥有的 Dispatch 只保留 `--agent`**（丢掉 model/effort）；新 dispatch 带 `retryOfDispatchId` 可核真伪。
+
+### 3) `abandon` 被当成「把 worker 处理掉」的手段 —— 危险的等义化
+
+实测：`worker-abandon` 回执 `processAction=none` + `Possibly-live resources were retained`，之后 transcript 仍在增长（15,017 → 20,831 字节/35 秒）、`liveness` 仍 `live`；再 `worker-stop` 得 `alreadySettled=true processAction=none`，再 `worker-release`（两次）得 `state=retained reason=identity_unproven`，`orca terminal close` 被拒（chat worker 不是终端）。
+→ **abandon 是单向栅栏，事后没有任何 CLI 出口能停掉它。** 要取消 Task 必须用 `worker-stop`，先 abandon 就晚了。旧版「先 `worker-stop` 或 `worker-abandon` 把 worker 处理掉」已删改。
+
+### 4) Dispatch 状态是「至少五态」，不是四态
+
+实测 `state='abandoned'`（`stage` 同为 abandoned）。旧版在 md 表格、岔路一、自测第 10 题、手绘 `orca-workflow.html` 共 4 处写「四值」，且岔路一的决策树**没有 abandoned 分支**。现已补：`abandoned` 不等于「已停」，别当 stopped 处理。
+
+### 新增判据 / 新增命令覆盖
+
+- **场地归属**：有目标项目 → `--worktree new-top-level --repo <项目>`（建完 `parent` 与 `lineage` 都是 `null`，直接归项目、项目视图可见）；`new-child` 则挂到发起它的 bot folder 下（只在 Bots 里出现）。代价：归项目的活**不出现在** `bot work list` 的 `workspaces` 栏（`items` 不受影响）。实测 `orca worktree create --no-parent` **不脱 lineage**，与 `worker-start` 的 new-top-level 行为不一致。
+- **`--worktree current` = 发起它的 bot 的 folder 工作区**（实测 pwd 落在 bot 家目录），不新建工作区；⚠️ 写手别用（SOUL/MEMORY 都在那儿）。
+- **`new-child` / `new-top-level` 都从「已提交内容」切出**：主检出未提交的改动，worker 看不到。派活审/改仓库前要么先提交，要么在 spec 里写基线 commit。
+- **help 原文 ≠ 运行时错误原文**（系统性，实测 2 例）：`--item`+`--on`、current+创建类参数。真跑命令的报错比抄 help 更强，两种都算依据。
+- **`Progress:` 行不是进度判据**：只由 `task-update --note` 写入（`--note (<= 500 chars, active workers only)`），对应 `progressNote`/`progressUpdatedAt`，原地覆盖、不自动、不累积（全机 276 条 dispatch 仅 1 条有）。
+- **决策门 `gate-*`**：`gate-create` 让 Task 变 `blocked`，`gate-resolve` 后回 `ready`；`--options` 是 JSON 数组。
+- **`--deps` 是任务图**：依赖未完成时 Task 为 `pending`，`worker-start` 报 `task_not_startable: only a ready Task can start`；依赖完成后**自动变 `ready`**。
+- **`--task` 与 `--spec` 互斥**（`--task and --spec are mutually exclusive`）。
+- **`--item` 指向已 closed 的 item 会被拒**（`item_closed: Item N is done; reopen it … or add a new one`）。
+- **同一个问题会重复投递**：`ask --wait` 实测投了两条同文本 question；答完必须复核 `attention` 还含不含 `input`。
+- **`worker-keep-open`**：回执 `reason=user_requested`、`Auto-release` 行消失；`worker-release` 清除该例外（`state=released processAction=closed_agent_terminal archive="transcript [captured]"`，二次 `already_released`，幂等）。
+- **`stop` 之后仍能读**：`worker-read --source auto` 可拿到中断前内容（实测 25.7KB，带 `Oversized transcript text was clipped` + continuation cursor）。
+- **Task 六态**枚举由 `--status bogus` 的报错直接给出；`stopReason` 的原文只在 `orca skills get orchestration` 里，`--help`/`agent-context` 零命中。
+- **`approve` 存在但不在 `agent-context` 的 419 条命令里**，只靠 `--help` 才看得见。
+
+### 体检与流程（新增两节）
+
+- **README 新增「体检一个装好的 kit：8 项清单」**：总纲「`check.sh` 绿 ≠ 没问题」，8 项各带真实抓到过的例子。
+- **`dispatch-worker` 新增**：「复核 = 复现，不是读报告」「生成/渲染类结论必须前后对照」「它说全绿时要看它没验的部分」「被安全钩子拦下要停下来报告、不许换路绕过」「派它审/改仓库必须声明基线」。
+
+### 其它修正
+
+- 手绘 `orca-workflow.html`、`orca-panorama.html` 的事实同步（`--type` 八种、Dispatch 五态、retry 继承）。
+- `build-html.js` 修「表格单元格里转义竖线 `\|` 被当分隔符」的老 bug（v3.0.1 之前两行渲染成三列、`<agent>` 被当标签吞掉，而 `check.sh` 只验字节同步、一直绿）。
+- `self-test-key` 第 10/11/12/23 题判据对齐（四种结局、`pi` 不在 CLI 列举但在用、必查 5 项、`attention` 判据）。
+- `docs/reviews/` 新增 `README.md` 声明「历史记录、不是判据、可能含过期数字」，并让 `install.ps1` 在拷贝后提示一句。
+- **README 重建**：405 → 349 行，删掉与 md 重复的正文与旧同步清单副本，新增「60 秒路线」「关键数字与枚举（每条带依据）」。
+- 同步清单归属统一：`docs/README.md` 改为指向 `orca-map.md` 维护段（此前三方说法互相矛盾）。
+- `CHANGELOG` 前言的事实基准从 1.4.281 更正为 1.4.282（1.4.281 → 1.4.282 只对账、判据未变；历史小节里的数字保留原样）。
+
+### 对账
+
+- `orca-baseline.txt` = **1.4.282**；`drift.sh` 21 条原文 0 漂移。
+- `orca orchestration` 子命令仍 **31** 个；`send --type` 仍 **8** 值，与原文逐字一致。
 
 ## v3.0.1 · 2026-11-29 · 修 v3.0.0 漏掉的手绘图事实
 

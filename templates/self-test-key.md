@@ -28,7 +28,7 @@
 
 4. **不意味着。** `--on` 选的是 worker 所在的 Orca server；Run 和发起命令仍在当前 Orca server。它不保证 worker 能读到另一台机器上的目录。
 
-5. **不会。** `--retry-of` 必须配原 `--task`，且不继承原来的位置：`--on` / `--worktree` / `--agent`（或 `--terminal`）**四组都要重述**。另注意：改了 spec 就是新建 Task，不算重试。
+5. **不会。** `--retry-of` 必须配原 `--task`，且**不继承位置**：`--on` / `--worktree` 要重述。但 **`--agent` 不用重述**（默认从被重试的 Dispatch 继承），**`--model` / `--effort` 在两者都不传时作为整体继承**；重试远程拥有的 Dispatch 时**只保留 `--agent`、不保留 model/effort**。另注意：改了 spec 就是新建 Task，不算重试。
 
 6. **不一定。** worktree 是独立工作目录，通常检出一个分支，也可处于 detached HEAD。
 
@@ -39,14 +39,14 @@
 
 9. **三种**：`handoff` 连责任一起交出去；`question` 只请教、自己仍负责收尾；`status` 只同步背景、不转移责任。
 
-10. **派完就结束回合，不守着**；但要能区分它的三种去向。判断用 `orca orchestration worker-show --dispatch <id>`：
-    看 `state`（Dispatch 四值 `ready / succeeded / failed / stopped`）与 `stage`；
-    想知道它是**在等人类**而不是在跑，加 `--full` 看 `observation.agentWait`（非空=在等人）。
+10. **派完就结束回合，不守着**；但要能区分它的**四种结局**（成功 / 失败 / 等人类回答或要授权 / 能力不符，与 md 主路第 6 步一致）。判断用 `orca orchestration worker-show --dispatch <id>`：
+    看 `state`（Dispatch **至少五值**：`ready / succeeded / failed / stopped / abandoned`）与 `stage`；
+    想知道它是**在等人类**而不是在跑：看 **`worker-show --json` 的 `attention` 含 `input`**（它在干活时该键**根本不出现**）——首选；次选是 `--full` 的 `Next action` 从 `none` 变成自指的 `worker-show`。⚠️ 别用 `--full` 的 `Attention:` 行（不过滤，已完成的 worker 也显示 `root_completion`）；`observation.agentWait` 在本机 1.4.281 与 1.4.282 实测均缺席。
     验完就结束回合，不 sleep、不轮询。
 
-11. `pi/claude/codex/cursor/antigravity/muse/zcode/opencode/opencode2` 是 **Agent（执行程序）类型**，不是 worker 的种类。而且 CLI 原文是 `such as` 引出的**开放列举（非穷尽）**——`pi` 就不在那句名单里却实际在用，别把它当全部种类。worker 按两条轴看：**执行程序**和**承载形态**（结构化聊天 / 普通 terminal）。定模型与深度用 `--model provider/id` + `--effort off/minimal/low/medium/high/xhigh/max`。
+11. `pi/claude/codex/cursor/antigravity/muse/zcode/opencode/opencode2` 是 **Agent（执行程序）类型**，不是 worker 的种类。注意两件事别混：① CLI 原文的列举是 `such as claude, codex, cursor, antigravity, muse, zcode, opencode, or opencode2`——**里面没有 `pi`**；② 但 `pi` 是本机实测在用的（本仓库的 worker 都跑 pi）。所以准确说法是「CLI 原文是开放列举（非穷尽），`pi` 不在那句里但真实存在」，既不能说「只有原文那八个」，也不能说「pi 在原文里」。worker 按两条轴看：**执行程序**和**承载形态**（结构化聊天 / 普通 terminal）。定模型与深度用 `--model provider/id` + `--effort off/minimal/low/medium/high/xhigh/max`。
 
-12. **确认对方够得到料**：机器、文件、工具、agent 类型、模型。
+12. **确认对方够得到料**——就是 md「派之前必查 5 项」：① 值不值得派 ② 东西在哪台机器 ③ 材料可达 ④ agent 与模型 ⑤ 场地。
     跳过它会撞到**可复现的具体错误**：① 远程用 `current` → `Remote current is invalid.`；
     ② 以为 `--on` 能带文件 → 它只选 worker 所在 server，不保证目录可达；
     ③ worker 没读到料却照写报告（本机实例：一个自称在云端没设备权限，**其实就在本机 bot home**）。
@@ -67,7 +67,7 @@
 
 17. **不是。** `state` 是 **Dispatch** 的态，取值集合是四个：`succeeded` / `stopped` / `failed` / `ready`（2026-11-26 本机实测 12 条记录里出现 `succeeded` 11 / `failed` 1；**条数会随库增长漂移，别背数字，背「四个值」这个集合**）。Task 六态是 `pending / ready / dispatched / completed / failed / blocked`——`succeeded`、`stopped` 都不在其中。（复验：`orca orchestration worker-list | grep -o 'state=[a-z]*' | sort | uniq -c`）
 
-18. **不算重试，是新建一个 Task。** `--spec creates a new one`；`--retry-of` 必须配 `--task <失败的那个>`（原文 `--retry-of needs --task naming the failed Task`），且不继承位置，`--on / --worktree / --agent`（或 `--terminal`）四组都要重述。所以只有两条路：**不动 spec 去重试**，或**放弃重试链按新 Task 派**。
+18. **不算重试，是新建一个 Task。** `--spec creates a new one`；`--retry-of` 必须配 `--task <失败的那个>`（原文 `--retry-of needs --task naming the failed Task`），且**不继承位置**（`--on` / `--worktree` 要重述），但 `--agent` / `--model` / `--effort` 会自动继承。所以只有两条路：**不动 spec 去重试**，或**放弃重试链按新 Task 派**。
     ⚠️ 常见错答：以为「改好 spec + 同一个 `--retry-of`」= 重试；实际上 `--spec` 会把它变成另一个 Task。
 
 19. **不能。** 字段是**常见**不是通则：本机实测 12 条 Dispatch 里有 1 条根本没有 `terminal=` 字段（比例会变，**关键是有反例存在，不是比例多少**）。判据是命令被拒：`worker-read --dispatch <id> --source terminal` → `error: archive_unavailable: Worker Dispatch <id> has no terminal output; read it with --source auto or --source transcript.`（复验：`orca orchestration worker-list | grep 'state=' | grep -vc 'terminal=structworker'`）
@@ -84,7 +84,10 @@
     ⚠️ 常见错答：只答三种（handoff / question / status）——那是 bot 间交接的三种，不是 `--type` 的全部；
     另一个常见错答：按旧版文档报出已不在清单里的旧取值（清单一律现查 `orca orchestration send --help`）。
 
-23. **不能。** `waitingOnHuman=unknown` 是**常态**（实测 failed / stopped / succeeded 记录全是 unknown），它不能当证据。要看 `worker-show --dispatch <id> **--full**` 里的 **`observation.agentWait`**：非空才是真在等人（并带证据来源 hook / prompt-text / title），`null` 是 Orca 看过、没在等。普通 `--json` 看不到这个字段。
+23. **不能。** `waitingOnHuman` **恒为 `unknown`**（实测 52/52，含 `ready` / `succeeded` / `stopped` / `failed` —— 因为 `agentWait` 本机从不评估），永远不是证据。可用判据（**Orca 1.4.281 与 1.4.282 实测一致**）：
+    ① **`worker-show --json` 的 `attention` 含 `input`**（它在干活时该键根本不出现）——首选；
+    ② `--full` 的 `Next action` 从 `none` 变成自指的 `orca orchestration worker-show --dispatch <id>`。
+    ⚠️ 常见错答：① 用 `--full` 的 `Attention:` 行（**不过滤**，已完成的 worker 也打 `root_completion`，会误报「需要我出面」）；② 去找 `observation.agentWait` 当主判据——本机 40/40 缺席，其原文三态（非空 / `null` / **缺席=从没看过**）只在支持的 host 上才有；③ 把 `waitingOnHuman=unknown` 当证据。
     ⚠️ 常见错答：拿 unknown 当「在等人」去找人拍板；或反过来当「没人等」去催它。
 
 ---

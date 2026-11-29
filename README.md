@@ -1,27 +1,48 @@
 # orca-bot-kit
 
-**当前版本 `3.0.0`** · 判据核对基准 **Orca 1.4.281**（判据最后一次逐条核过 Orca 的版本） · 当前对账版本 **1.4.281**（`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比） · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
+**包版本 `4.0.0`** · **判据核对基准 Orca `1.4.282`**（判据最后一次逐条核过 Orca 的版本） · **当前对账版本 `1.4.282`**（`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比） · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
 
-**给 Orca bot 用的调优包。** 任何 Orca bot 读到这个仓库，就知道活该怎么派、worker 该怎么看、哪些说法是错的。
+**给 Orca bot 用的调优包。** 装到 bot 身上之后，它就知道活该怎么派、worker 该怎么看、哪些说法是错的。
 
-它不是教程，是一套**可验伪的判据**：每条规则都能用一条 `orca` 命令或一句 CLI 原文当场验真伪。核不出来的，不写进来。
+不是教程，是**可验伪的判据**：每条规则都能用一条 `orca` 命令或一句 CLI 原文当场验真伪。核不出来的，不写进来。
 
-> 适用对象：跑在 [Orca](https://github.com/) 里、会派 worker 的 bot（pi / claude / codex … 任意 agent）。
-> 不装也能用——读到「30 秒速记」那一节就够上手；想长期用就照「安装」一节做。
+> 适用对象：跑在 Orca 里、会派 worker 的 bot（pi / claude / codex … 任意 agent）。
+> **不装也能用**——读完下面「60 秒速记」就够上手；想长期用就照「安装」装。
 
 ---
 
-## 30 秒速记（不安装也够用）
+## 60 秒路线：这是什么 / 怎么装 / 怎么验 / 怎么维护
 
-七句话，每句都能验：
+| 你想干的事 | 去哪 | 判据是什么 |
+| --- | --- | --- |
+| 先搞懂 Orca 的结构 | `docs/orca-map.md`（**唯一事实来源**） | 每条都带 CLI 原文，或一条能跑的命令 |
+| 装到一个 bot 身上 | 本文「安装」 | 五个目标路径真的存在，不是它说装好了 |
+| 确认装好了 | 本文「装好了吗？一句话验」 | 一句话答对 + 引出原文片段 |
+| 确认自己学会了 | `docs/QUIZ.md` 的 23 题，判据在 `templates/self-test-key.md` | 每题有一处可核对的依据 |
+| 改这个包 / 发版 | 本文「维护」+「版本与迭代」 | `./scripts/check.sh` 与 `./scripts/drift.sh` |
 
-1. **先判断要不要开 worker。** 能当场验证的小事自己做；要隔离、跑很久、并行、独立评审，才开。不是硬门槛。
-2. **派之前先确认对方够得到料**：目标机的文件、工具、agent 类型、模型。`--on` **只换 worker 所在的 server，不保证它读得到那台机器的目录**。
-3. **一个工作区只放一个写手。** 要独立第二意见，另开 reviewer——写的人不该自己判过。
+## 关键数字与枚举（每条都能当场核）
+
+| 事实 | 值 | 依据 |
+| --- | --- | --- |
+| 包版本 | `4.0.0` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
+| 判据核对基准 / 对账版本 | Orca `1.4.282` | `docs/README.md`、`scripts/build-html.js` 页头、`orca-baseline.txt`；`orca --version` 现查同值 |
+| docs 几份 | **五份** | `scripts/install.ps1` 第 1/4 步的拷贝清单 |
+| 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | 同上，1/4–4/4 共四步 |
+| 自测几题 | **23 题**（编号 1–23 连续） | `docs/QUIZ.md` 标题「23 问」与正文「**共 23 题**」 |
+| `send --type` 几种 | **八种** | CLI 原文 `Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question.` |
+| Dispatch `state` 几态 | **至少五态**：`ready` / `succeeded` / `failed` / `stopped` / `abandoned` | md「三条岔路」实测（官方未公布完整枚举，以实测为准；**与 Task 六态不是一套**） |
+| Task 状态 | **六态**：`pending` / `ready` / `dispatched` / `completed` / `failed` / `blocked` | `task-update` 的 notes：`Valid --status values: …` |
+
+## 60 秒速记（不安装也够用；详文只在 md，这里不抄正文）
+
+1. **先判断要不要开 worker。** 能当场验证的小事自己做；要隔离、跑很久、并行、独立评审才开。不是硬门槛。
+2. **派之前先确认对方够得到料**：目标机的文件、工具、agent 类型、模型。`--on` 只换 worker 所在的 server，**不保证**它读得到那台机器的目录。
+3. **一个工作区只放一个写手。** 要独立第二意见就另开 reviewer——写的人不该自己判过。
 4. **派完就结束回合，不轮询。** 但要分清结局：成功 / 失败 / 等人类回答（healthy，不是失败）/ 没读到料却照样交付。
-5. **验收看证据不看说法**：实际改动 + 测试证据 + 剩余事项。判断它有没有真读原文，硬证据是 `orca orchestration worker-read --dispatch <id> --source transcript` 里的原话。
+5. **验收看证据不看说法**：实际改动 + 测试证据 + 剩余事项。硬证据是 `orca orchestration worker-read --dispatch <id> --source transcript` 里的原话。
 6. **`stopReason=lost` 先别动。** 原 agent 可能还在跑，此时既不授权发信、也不授权重试——先 `worker-show` 看清再说。
-7. **重试 ≠ 复制。** `--retry-of` 要配 `--task <失败的那个>`，且 `--on / --worktree / --agent（--terminal）` 四组都要重述。**改了 spec 就是新建 Task，不算重试**（`--spec creates a new one`）。
+7. **重试 ≠ 复制。** `--retry-of` 要配 `--task <失败的那个>`；**位置不继承**（`--on` / `--worktree` 要重述），但 `--agent` 会从被重试的 Dispatch 继承、`--model`/`--effort` 在两者都不传时整体继承。**改了 spec 就是新建 Task，不算重试**（`--spec creates a new one`）。
 
 三条最常被说错的事（都会让人形成错判）：
 
@@ -33,77 +54,11 @@
 
 ---
 
-## 把仓库丢给 bot，让它自己装（推荐用法）
+## 安装：四样一起装
 
-不用自己动手。把仓库地址 + 下面这段提示词发给任何一个 Orca bot，它会自己装好并自测。
+**四样必须一起装。** 技能里全是「去读 md」的引用，只装 `skills/` 不装 `docs/`，技能打开就是一堆断链；`skills/dispatch-worker` 还引用 `standards/grading.md`，不装它同样断链。
 
-**短版**（够用，适合信任执行力强的 bot）：
-
-```
-把 https://github.com/eternaling/orca-bot-kit 装到你自己身上，然后按 docs/QUIZ.md 自测。
-步骤照 README 的「安装」一节；docs 和 skills 必须一起装，只装 skills 会断链。
-答题时只读 QUIZ 的题目（答案已经不在那个文件里了）；答完再去对 self-test-key.md
-（仓库里是 templates/self-test-key.md，装完之后是 <你的家目录>/memory/self-test-key.md）。
-最后告诉我：错了几题、错在哪些、你觉得说明书哪里没讲清。
-```
-
-**完整版**（推荐，避免它偷工或去编内容；8 步）：
-
-```
-有一个仓库是给 Orca bot 用的调优包，请把它装到你身上并做一次自测。
-仓库：https://github.com/eternaling/orca-bot-kit
-
-请按顺序做。任一步做不到就如实告诉我，**不要猜也不要编**。
-
-1) 拿到仓库（任选能用的）。注意 Windows 上没有 /tmp，先建临时目录：
-   T=$(mktemp -d) && git clone --depth 1 https://github.com/eternaling/orca-bot-kit.git "$T/kit"
-   若失败，试 gh repo clone eternaling/orca-bot-kit "$T/kit"
-2) 读两个文件：README.md 和 AGENTS.md。看懂它是什么、该放哪里。
-3) **先备份**（覆盖同名文件是破坏性操作）：把你现有的 skills/ 与 docs/orca-map/ 各复制一份到临时目录，
-   装坏了要能退回去。**不存在的就记作「无」，不要创建空目录。**
-4) 按 README「安装」一节装到你自己身上。**docs/ 和 skills/ 必须一起装**——
-   只装 skills 不装 docs，技能里那些“去读 md”的引用会全部断链：
-   - docs 五份（md / orca-map.html / 两个示意图 html / QUIZ.md）→ ~/.orca/docs/orca-map/
-     （**刻意不装 `docs/README.md`**：它是仓库里的目录索引，拷过去就会变成一份没人校验、会静默过期的副本——v1.11.0 的决定，理由见 CHANGELOG。定版信息以 `orca-map.md` 为准。）
-     目标目录已有其他文件时：**合并、不要删原有文件**
-   - skills/orca-map 与 skills/dispatch-worker → <你的家目录>/skills/
-   - templates/self-test-key.md → <你的家目录>/memory/
-   - standards/grading.md → <你的家目录>/standards/grading.md（`skills/dispatch-worker` 里那句「总口径见 `standards/grading.md`」指的就是它）
-5) 装完先 `ls` 验证真的到位，把输出贴给我。
-6) 自测：只读 docs/QUIZ.md 的 23 题（这个文件里现在只有题目，没有答案），
-   把答案写到 `<你的家目录>/memory/self-test-answers-YYYYMMDD.md` 留痕（无留痕视为未自测）。这一轮**不要读 `templates/self-test-key.md`**（仓库里的路径），
-   也不要读 `<你的家目录>/memory/self-test-key.md`（装完之后的路径）—— 这两个是同一个文件的不同位置。
-7) 答完再去读判据：仓库里是 templates/self-test-key.md，装完之后是 <你的家目录>/memory/self-test-key.md。
-   第一部分是这 23 题的答案，第二部分是判分口径。
-   逐题判对错。判分要求每题有**一处可核对的依据**（逐字原文片段 / 能跑的命令 / 字段名或参数名 / 完整枚举值，
-   四类任一）；只有结论、四类都没有的不算过，但不要求逐字抄原文标签。
-8) 回复我四件事：①装成功的路径清单 ②23 题错了几题（含“结论对但没给验法”的）
-   ③错题号与错因 ④你认为说明书哪里写得不够清楚（这条最有价值，请认真给）
-
-关于 SOUL.md：如果 README 要求往你的 SOUL.md 加指针，**先征求你 owner 的同意**；
-不要自行修改。没改也要在回复里说明。
-```
-
-它做完会告诉你「错了几题」。**错得多不是你或它的问题**——那说明说明书哪里没讲清，
-请把它的第 ④ 条反馈带回来（或者直接在仓库开 issue），那比分数有用。
-
-### 为什么这段话值得存在
-
-它把这个仓库的验收标准变成可执行的动作：
-
-- 「装好」= 五个路径真的存在，不是它说装好了
-- 「学会」= 23 题能答对，不是它说看懂了
-- 「说明书合格」= 一个没读过的 bot 能自己走完流程，不是作者觉得写得清楚
-
-发布者自己也用这段做回归：每次改完判据，拿它测一个新 bot，看有没有退回。
-
----
-
-## 安装
-
-**四样必须一起装。** 技能里全是「去读 md」的引用，只装 `skills/` 不装 `docs/`，技能打开就是一堆断链；`skills/dispatch-worker` 还引用 `standards/grading.md`，不装它同样断链。装上之后，`skills/orca-map` 与 `skills/dispatch-worker` 才能正常解析它们指向的路径。
-
-**目标目录已有文件时**（比如这个 bot 装过旧版）：覆盖同名文件就行，**不要清空目录**——那里面可能有别人放的东西。
+**目标目录已有文件时**（比如装过旧版）：覆盖同名文件就行，**不要清空目录**——里面可能有别人放的东西。
 
 **Windows（PowerShell）**
 
@@ -114,35 +69,32 @@
 **手动（任意平台）**
 
 ```bash
-# 1) 事实源与浏览图 → 本机定版目录
+# 1) 事实源与浏览图（五份）→ 本机定版目录
 mkdir -p ~/.orca/docs/orca-map
 cp docs/orca-map.md docs/orca-map.html docs/orca-panorama.html docs/orca-workflow.html docs/QUIZ.md ~/.orca/docs/orca-map/
 
-# 2) 技能 → 你的 bot 家目录（skills/<name>/SKILL.md）
+# 2) 两个技能 → 你的 bot 家目录（skills/<name>/SKILL.md）
 BOT=~/.orca/bots/<你的 bot 目录>
 mkdir -p "$BOT/skills/orca-map" "$BOT/skills/dispatch-worker" "$BOT/memory" "$BOT/standards"
 cp skills/orca-map/SKILL.md "$BOT/skills/orca-map/"
 cp skills/dispatch-worker/SKILL.md "$BOT/skills/dispatch-worker/"
 
-# 3) 自测判据（放在 memory/ 下，不被自动注入上下文）
+# 3) 自测判据（放 memory/ 下，不被自动注入上下文）
 cp templates/self-test-key.md "$BOT/memory/"
 
-# 4) 判分标准总口径（skills/dispatch-worker 里的「总口径见 standards/grading.md」指它）
+# 4) 判分标准总口径（skills/dispatch-worker 里「总口径见 standards/grading.md」指它）
 cp standards/grading.md "$BOT/standards/"
 ```
 
-`docs/README.md` **刻意不装**：它是仓库里的目录索引，装进目标目录就会变成一份没人校验、会静默过期的副本（v1.11.0 的决定）。定版信息以 `orca-map.md` 为准。
+`docs/reviews/` 是历史评审记录，可选（本脚本会一起带上）；`docs/README.md` **刻意不装**——它是仓库里的目录索引，拷过去就成了一份没人校验、会静默过期的副本（v1.11.0 的决定）。定版信息以 `orca-map.md` 为准。
 
-装完做两件事：
+装完还有两件事（脚本不替你做）：
 
-1. **自测**：`docs/QUIZ.md` 那 23 题（**这个文件里只有题目，没有答案**）。
-   答案写到 `memory/self-test-answers-YYYYMMDD.md` 留痕（**无留痕视为未自测**），答完再去对判据文件 `self-test-key.md`：
-   在仓库里是 `templates/self-test-key.md`，装完之后是 `<你的家目录>/memory/self-test-key.md`。
-2. **在你 bot 的 `SOUL.md` 里加一句指针**（放在「派活与交付」这类小节）：
+1. **自测**：答 `docs/QUIZ.md` 那 23 题，见下面「自测」。
+2. **在 bot 的 `SOUL.md` 里加一句指针**（放在「派活与交付」这类小节）：
    > 结构与口径见 `~/.orca/docs/orca-map/orca-map.md`（唯一事实来源）。派活清单见 `skills/dispatch-worker`。内容不确定时读 md，不要凭记忆。
 
-   ⚠️ **SOUL.md 属于 bot 的 owner，bot 自己不该擅改。** 你是 bot 就先把这句拿给主人看、征得同意；
-   你是人就自己加。没加也不影响其他三样能用，只是技能里找不到指向 SOUL 的入口，长期易漂。
+   ⚠️ **SOUL.md 属于 bot 的 owner，bot 自己不该擅改。** 你是 bot 就先把这句拿给主人看、征得同意；你是人就自己加。没加也不影响其他三样能用，只是长期易漂。
 
 ---
 
@@ -152,11 +104,9 @@ cp standards/grading.md "$BOT/standards/"
 
 ### 先做一步：新开一个会话
 
-**提示词里的技能清单（`<skills>` 块）是会话开始时的快照。** 装完不新开会话，
-当前会话大概率还用不上新技能——所以**装完 → 新开一个聊天 → 再发下面这句**。
+**提示词里的技能清单（`<skills>` 块）是会话开始时的快照。** 装完不新开会话，当前会话大概率还用不上新技能——所以**装完 → 新开一个聊天 → 再发下面这句**。
 
-（说「大概率」是因为各家 harness 的加载时机不完全一样。**确认办法很简单**：当前会话答不对、
-新开会话答对了，那就是加载时机问题，不是没装好。）
+（说「大概率」是因为各家 harness 的加载时机不完全一样。**确认办法很简单**：当前会话答不对、新开会话答对了，那就是加载时机问题，不是没装好。）
 
 ### 验证口令
 
@@ -169,7 +119,11 @@ cp standards/grading.md "$BOT/standards/"
 **合格回复必须同时有三样**：
 
 1. 明确「**不能**」
-2. 依据里出现原文片段 `It can't be combined with --on.`（或等价的英文原话）
+2. 依据里出现原文片段 `can't be combined with --on`。**两种都算**：
+   - `--help` 里那句：`It can't be combined with --on.`
+   - **真跑命令**时的报错：`--item can't be combined with --on: worker-start --item starts workers on this computer, where the item is.`
+
+   后者证据更强（它是实际行为）；**别因为它没有开头的 `It ` 就判「没依据」**。
 3. 变通办法是**事后** `orca bot item link <n> dispatch:<id>` 挂账，并指出 `item comment` 不算挂账
 
 ### 一眼判
@@ -183,21 +137,15 @@ cp standards/grading.md "$BOT/standards/"
 
 ### 没装好怎么查
 
-1. **新开一个会话再发一次**——最常见的原因是当前会话在装之前就开了（见上面「先做一步」）
-2. 还不对，`ls` 那五个路径是否真的存在（`~/.orca/docs/orca-map/` 五份、`skills/orca-map`、`skills/dispatch-worker`、`memory/self-test-key.md`、`standards/grading.md`）
+1. **新开一个会话再发一次**——最常见的原因是当前会话在装之前就开了
+2. 还不对，`ls` 那五个目标路径是否真的存在（`~/.orca/docs/orca-map/` 五份、`skills/orca-map` + `skills/dispatch-worker`、`memory/self-test-key.md`、`standards/grading.md`）
 3. 仍不对，说明技能没被加载：确认你在跟**装的那一个 bot** 说话（`orca bot list` 看名字），以及技能确实在 `<它的家目录>/skills/` 下
 
-### 为什么用这一问
+**为什么用这一问**：`--item` 与 `--on` 表面上毫无关系（一个挂台账、一个选 server），**凭常识答的人会说「能」**。只有真读过文档的才知道它们互斥，且变通是 `item link` 而不是 `item comment`。它本质上是 23 题的一个最小子集，但更省事。
 
-`--item` 和 `--on` 表面上毫无关系（一个挂台账、一个选 server），**凭常识答的人会说「能」**。
-只有真读过文档的才知道它们互斥，而且知道变通是 `item link` 而不是 `item comment`。
+## 自测（23 题，怎么知道你真学会了）
 
-所以这一问能同时验两件事：**装了没**（有没有这些知识），**读了没**（能不能给出可核对依据，
-而不是背个结论）。它本质上是 23 题的一个「最小子集」，但更省事。
-
-## 自测（怎么知道你真学会了）
-
-`docs/QUIZ.md` 共 **23 题**，覆盖四组概念、调度链、主路 8 步、三条岔路、几个必错的参数陷阱。
+`docs/QUIZ.md` 共 **23 题**，覆盖四组概念、调度链、主路 8 步、三条岔路、几个必错的参数陷阱。**这个文件里只有题目，答案不在里面。**
 
 **判分标准**（与 QUIZ 前言、判据第二部分同一份；这段由 `standards/grading.md` 生成，改那边再同步）：
 
@@ -226,37 +174,94 @@ cp standards/grading.md "$BOT/standards/"
 - 出现「改了 spec 还挂回原 Task」「`--retry-of` 会继承原来的机器」这类答案，直接不及格
 - 23 题全对 = 可以放心让它派活
 
-判据（答案要点）在 `self-test-key.md`（仓库 `templates/` 下，装完后在 `<你的家目录>/memory/`）。
-**它故意不放进技能文件，也不放在题目文件里**——放进去就成了抄答案，检不出「没读过原文」。
+判据（答案要点）在 `self-test-key.md`：仓库里是 `templates/self-test-key.md`，装完之后是 `<你的家目录>/memory/self-test-key.md`。**它故意不放进技能文件，也不放在题目文件里**——放进去就成了抄答案，检不出「没读过原文」。
 
 ---
 
-## 内容分成四份，各自定位不同
+## 把仓库丢给 bot，让它自己装（推荐用法）
 
-| 位置 | 放什么 | 权威性 |
-|---|---|---|
-| `docs/orca-map.md` | **唯一事实来源**：四组全景 + 术语表 + 主路 8 步 + 三条岔路 + 8 条已核口径 + 三条硬限制 + 参数取值 + 命令面 | 冲突时信它 |
-| `docs/orca-map.html` | **由 md 自动生成**的完整网页（`node scripts/build-html.js`），带版本号与 md 指纹 | 与 md 必然同步，`check.sh` 保证 |
-| `docs/orca-panorama.html` / `docs/orca-workflow.html` | 两张**手工绘制**的结构示意图 | 仅表结构关系，**可能落后**，措辞以 md 为准 |
-| `docs/QUIZ.md` | 23 道自测题（**只有题目**） | 考题（判据在 `templates/`） |
+不用自己动手。把仓库地址 + 下面这段提示词发给任何一个 Orca bot，它会自己装好并自测。
 
-**为什么不再手抄 HTML**：以前两份 HTML 是 md 的手工副本，`check.sh` 只能查标签结构，
-**抓不住内容漏抄**——改 md 忘了同步某句，没人会发现。现在内容型网页改成生成，
-`check.sh` 会重新生成一遍逐字比对，不同步直接失败。示意图保留但明确声明“可能落后”，只负责表达结构关系。
+**短版**（够用，适合信任执行力强的 bot）：
 
-两个技能是**索引不是正文**：
-- `skills/orca-map` —— 文件在哪、8 条口径的主题、什么时候读什么
-- `skills/dispatch-worker` —— 动手清单（必查 5 项 / spec 四样 / 派发命令 / 岔路动作 / 验收 / 收尾）
+```
+把 https://github.com/eternaling/orca-bot-kit 装到你自己身上，然后按 docs/QUIZ.md 自测。
+步骤照 README 的「安装」一节；docs 和 skills 必须一起装，只装 skills 会断链。
+答题时只读 QUIZ 的题目（答案已经不在那个文件里了）；答完再去对 self-test-key.md
+（仓库里是 templates/self-test-key.md，装完之后是 <你的家目录>/memory/self-test-key.md）。
+最后告诉我：错了几题、错在哪些、你觉得说明书哪里没讲清。
+```
 
-这样分工是刻意的：**同一说法只存一份详文**。以前把正文抄进技能，两处各写一份，改一处必漏一处，漂移过好几轮。
+**完整版**（推荐，避免它偷工或去编内容；8 步）：
+
+```
+有一个仓库是给 Orca bot 用的调优包，请把它装到你身上并做一次自测。
+仓库：https://github.com/eternaling/orca-bot-kit
+
+按顺序做。任一步做不到就如实告诉我，**不要猜也不要编**。
+
+1) 拿到仓库。注意 Windows 上没有 /tmp，先建临时目录：
+   T=$(mktemp -d) && git clone --depth 1 https://github.com/eternaling/orca-bot-kit.git "$T/kit"
+   若失败，试 gh repo clone eternaling/orca-bot-kit "$T/kit"
+2) 读两个文件：README.md 和 AGENTS.md。看懂它是什么、该放哪里。
+3) **先备份**（覆盖同名文件是破坏性操作）：把现有 skills/ 与 docs/orca-map/ 各复制一份到临时目录，
+   装坏了要能退回去。**不存在的就记作「无」，不要创建空目录。**
+4) 按 README「安装」一节装到你自己身上。**四样一起装**（docs 五份 / 两个技能 /
+   memory/self-test-key.md / standards/grading.md）。只装 skills 不装 docs，
+   技能里那些「去读 md」的引用会全部断链。
+   - 目标目录已有其他文件时：**合并、不要删原有文件**
+   - **刻意不装 `docs/README.md`**：它是仓库里的目录索引，拷过去就会变成一份没人校验、
+     会静默过期的副本（v1.11.0 的决定）
+5) 装完先 `ls` 验证真的到位，把输出贴给我。
+6) 自测：只读 docs/QUIZ.md 的 23 题（这个文件里只有题目，没有答案），把答案写到
+   `<你的家目录>/memory/self-test-answers-YYYYMMDD.md` 留痕（无留痕视为未自测）。
+   这一轮**不要读判据**——仓库里的 templates/self-test-key.md 与装完之后的
+   memory/self-test-key.md 是同一个文件的两个位置。
+7) 答完再去读判据，逐题判对错。每题要有**一处可核对的依据**（逐字原文片段 / 能跑的命令 /
+   字段名或参数名 / 完整枚举值，四类任一）；只有结论、四类都没有的不算过。
+8) 回复我四件事：①装成功的路径清单 ②23 题错了几题（含「结论对但没给验法」的）
+   ③错题号与错因 ④你认为说明书哪里写得不够清楚（这条最有价值，请认真给）
+
+关于 SOUL.md：如果 README 要求往你的 SOUL.md 加指针，**先征求你 owner 的同意**；
+不要自行修改。没改也要在回复里说明。
+```
+
+**为什么这段话值得存在**：它把这个仓库的验收标准变成可执行的动作——「装好」= 五个路径真的存在；「学会」= 23 题能答对；「说明书合格」= 一个没读过的 bot 能自己走完流程。错得多不是你或它的问题，请把它的第 ④ 条反馈带回来（或直接开 issue），那比分数有用。发布者也拿这段做回归：每次改完判据，找一个新 bot 走一遍，看有没有退回。
+
+---
+
+## 仓库里有什么
+
+```
+orca-bot-kit/
+├── README.md                   ← 你正在读的（人看的入口）
+├── AGENTS.md                   ← agent harness 会自动读的落点（比 README 更直接）
+├── CHANGELOG.md / ROADMAP.md   ← 说法什么时候改过 / 下一步改什么
+├── VERSION                     ← 包版本
+├── orca-baseline.txt           ← 对账时的 Orca 版本（drift.sh 拿它比）
+├── docs/
+│   ├── orca-map.md             ← 唯一事实来源
+│   ├── orca-map.html           ← 由 md 自动生成（勿手改）
+│   ├── orca-panorama.html      ← 全景示意图（手工，可能落后）
+│   ├── orca-workflow.html      ← 流转示意图（手工，可能落后）
+│   ├── QUIZ.md                 ← 23 题（只有题目；判据在 templates/）
+│   ├── README.md               ← 本目录的文件清单与定版信息（刻意不随安装复制）
+│   └── reviews/                ← 历史评审记录（过程，不作依据）
+├── skills/{orca-map,dispatch-worker}/SKILL.md  ← 前者是索引，后者是派活动作清单
+├── templates/self-test-key.md  ← 自测判据（别放进技能文件）
+├── standards/grading.md        ← 判分标准的唯一事实源（三处由脚本同步）
+├── scripts/                    ← install.ps1 / build-html.js / apply-grading.py / check.sh /
+│                                 test-check.sh / drift.sh / drift-checks.txt / mutations/
+└── LICENSE                     ← MIT
+```
+
+**两个技能是索引不是正文**：`skills/orca-map` 只讲文件在哪、8 条口径的主题、什么时候读什么；`skills/dispatch-worker` 是动手清单（必查 5 项 / spec 四样 / 派发命令 / 岔路动作 / 验收 / 收尾）。**同一说法只存一份详文**——以前把正文抄进技能，改一处必漏一处，漂移过好几轮。同理 `docs/orca-map.html` 是生成物（改完 md 跑 `node scripts/build-html.js`），两份 HTML 以前是手抄副本，`check.sh` 只能查标签结构、抓不住内容漏抄，所以才改成生成。
 
 ---
 
 ## 版本与迭代
 
-知识包也要有版本，不然你分不清手里的判据是不是已经过期。
-
-**版本号在根目录 `VERSION`，语义按「会不会让人做错事」定**（不是软件那套功能/兼容）：
+知识包也要有版本，不然你分不清手里的判据是不是已经过期。版本号在根目录 `VERSION`，语义按「会不会让人做错事」定（不是软件那套功能/兼容）：
 
 | 位 | 什么时候升 | 意味着 |
 |---|---|---|
@@ -267,7 +272,7 @@ cp standards/grading.md "$BOT/standards/"
 **两个升级触发器**（缺一不可）：
 
 1. **发现判据错了** —— 立即升，旧说法同时删干净（不要「保留但标注已废弃」两套并存）
-2. **Orca 自己升级了** —— 文档里的 CLI 行为是照 `1.4.281` 核的。Orca 升级后，涉及 CLI 的判据要**重核一遍**：`orca agent-context --json` 拿最新 schema，逐条对。核实后判据没变就不升版本，只在 CHANGELOG 记一句「已对账 X.Y.Z，无变化」。
+2. **Orca 自己升级了** —— 文档里的 CLI 行为是照 `1.4.282` 核的。Orca 升级后，涉及 CLI 的判据要**重核一遍**：`orca agent-context --json` 拿最新 schema，逐条对。核实后判据没变就不升版本，只在 CHANGELOG 记一句「已对账 X.Y.Z，无变化」。
 
 ### 怎么知道该重核了：`drift.sh`
 
@@ -278,18 +283,13 @@ cp standards/grading.md "$BOT/standards/"
 ./scripts/drift.sh --verbose  # 额外打出每条命中在哪
 ```
 
-它把 `scripts/drift-checks.txt` 里那 21 条**关键 CLI 原文**逐条拿去当前 Orca 的
-`agent-context --json` 与 `skills get orchestration` 里找，找不到就报。
-外加比对 `orca-baseline.txt`（对账时的 Orca 版本）与当前 `orca --version`。
+它把 `scripts/drift-checks.txt` 里那 21 条**关键 CLI 原文**逐条拿去当前 Orca 的 `agent-context --json` 与 `skills get orchestration` 里找，找不到就报；外加比对 `orca-baseline.txt`（对账时的 Orca 版本）与当前 `orca --version`。
 
-**为什么必须单独一个脚本**：`check.sh` 只查本仓库自身是否自洽（标签、题数、版本号），
-它**看不见外部 CLI 变了**。判据过期是静默的——文档看着一切正常，但引用的原文已经不存在了。
+**为什么必须单独一个脚本**：`check.sh` 只查本仓库自身是否自洽（标签、题数、版本号），它**看不见外部 CLI 变了**。判据过期是静默的——文档看着一切正常，但引用的原文已经不存在了。
 
-它已经抓到过一次：清单里原本写着「`read it with --source auto or --source transcript`」，
-而实际原文是 `Read output with worker-read --source auto or --source transcript, which always work; …`。
-那是我凭记忆记岔的句子——脚本一跑就露了。
+它已经抓到过一次：清单里原本写着「`read it with --source auto or --source transcript`」，而实际原文是 `Read output with worker-read --source auto or --source transcript, which always work; …`。那是凭记忆记岔的句子——脚本一跑就露了。
 
-升级步骤：改内容 → `./scripts/check.sh`（会核对 `VERSION` 与 CHANGELOG 首节）- 加 CHANGELOG 一节 → 改 `VERSION` → commit → `git tag vX.Y.Z` → `git push --tags`。
+升级步骤：改内容 → `./scripts/check.sh` → 加 CHANGELOG 一节 → 改 `VERSION` → `git commit` → `git tag vX.Y.Z` → `git push origin master --tags`。
 
 想知道下一步要改什么，看 [ROADMAP.md](ROADMAP.md)。
 
@@ -301,83 +301,46 @@ cp standards/grading.md "$BOT/standards/"
 
 1. **全局搜旧说法** —— 改了什么词，`grep` 整个仓库确认别处没有旧说法
 2. **数一遍数量词** —— 标题写「四条 / 两种 / 9 个」，对着内容数一遍
-3. **改一处就同步全部** —— 同步清单就是这一句，别处一律引用它、不要各自枚举：
-   **`docs/orca-map.md` / `docs/QUIZ.md` / `README.md`（根目录那份） / `skills/orca-map/SKILL.md` / `skills/dispatch-worker/SKILL.md`**
+3. **改一处就同步全部** —— 同步清单**只存一份**，在 `docs/orca-map.md` 的「维护」一节（`orca-map.md` / 两张手工示意图 / `QUIZ.md` / 本文件 / `skills/orca-map` / `skills/dispatch-worker`，外加 `MEMORY.md` 里那一行）。这里不抄第二份——抄过，然后两处漂移了。
 
-两类 HTML **不在手改清单里**：
-- `docs/orca-map.html` —— 由 `node scripts/build-html.js` 从 md 生成，**不要手改**；改完 md 跑一次生成器即可
-- `docs/orca-panorama.html` / `orca-workflow.html` —— 手工示意图，只在结构关系变了才动；它们带着「可能落后」声明，不承担事实准确性的责任
+`docs/orca-map.html` 是生成物，**不在手改清单里**（改完 md 跑生成器即可）；两张手工示意图只在**结构关系**变了才动，它们带「可能落后」声明，不承担事实准确性的责任。
 
 这三条不是形式。历史自查 13 处错里 6 处源于漏做前两步，第 7 处是同步清单本身被抄漏。
 
 跑机械检查：
 
 ```bash
-./scripts/check.sh       # 6 项：HTML 结构(含星号) / QUIZ 题数 / 版本 / 生成物 / 判分标准 / 用例数
-./scripts/drift.sh       # 外部：当前 Orca 的 CLI 原文是否还对得上
+./scripts/check.sh       # 6 项：两份 HTML 结构(含星号) / QUIZ 与判据数量 / 版本 / 生成物 / 判分标准 / 变异用例数
+./scripts/drift.sh       # 外部：当前 Orca 的 21 条 CLI 原文是否还对得上
 ./scripts/test-check.sh  # 检查器自己的变异测试：19 个用例（12 个变异脚本 + 7 个内联注入）必须全部被 check.sh 抓到
 ```
 
-`test-check.sh` 是**检查器的自测**。为什么需要：`check.sh` 是手写逻辑，本身没被检查过；
-它退化成「关键词存在性检查」时会给出**假绿灯**，而假绿灯比没有检查更危险——一旦绿灯，
-就没人会再人工看那几处了。历史上有一次就是这样（v1.5.4 第 6 项）。
-改任何检查逻辑后，先跑它。
+`test-check.sh` 是**检查器的自测**。为什么需要：`check.sh` 是手写逻辑，本身没被检查过；它退化成「关键词存在性检查」时会给出**假绿灯**，而假绿灯比没有检查更危险——一旦绿灯，就没人会再人工看那几处了（历史上有一次就是这样，v1.5.4 第 6 项）。改任何检查逻辑后，先跑它。
 
-`check.sh` 的六项里，**第 4 项会重新生成一遍 `orca-map.html` 逐字比对** —— md 改了忘生成，它会直接失败。
-这是「内容漏抄」这类错唯一可靠的防法。
+`check.sh` 第 4 项会**重新生成一遍 `orca-map.html` 逐字比对**——md 改了忘生成，它会直接失败。这是「内容漏抄」这类错唯一可靠的防法。
+
+### 体检一个装好的 kit：8 项清单
+
+**`check.sh` 绿 ≠ 没问题。** 它只验「本仓库自身自洽」（数量词对得上、md 与生成物字节同步），不验**渲染结果**、不验**装完之后是否断链**、不验**手绘图内容**、不验 git 卫生；外部 CLI 是否变了是 `drift.sh` 的事。完整清单如下，每条都附上它**真抓到过**的例子——找不到例子的项不叫检查项：
+
+| # | 查什么 | 判据 | 抓到过什么 |
+|---|---|---|---|
+| 1 | 自检绿 | `./scripts/check.sh`（6/6）与 `./scripts/drift.sh; echo exit=$?`（`0`） | `drift.sh` 抓到 `send --type` 九→八（`heartbeat` 被 Orca 移除） |
+| 2 | 装完不断链 | 列出每个「去读 X」的引用，确认**装完后的路径**真的存在 | `docs/orca-map.html`、`standards/grading.md` 根本没被安装脚本拷贝 |
+| 3 | **生成物渲染对**（不是只比字节） | 抽 2–3 行最复杂的表格，看 html 里有没有多列 / 断码段 / 裸 `<agent>` | `build-html.js` 不认转义 `\|` → 两行塌成三列、`<agent>` 被当标签吞掉，而 `check.sh` 一直绿 |
+| 4 | 手绘图与 md 一致 | grep 关键枚举（如 `九种` / `heartbeat`）与写死的数字 | `orca-panorama.html` 还写着「共九种」并列 `heartbeat`；`check.sh` 按设计不验它内容 |
+| 5 | 无写死瞬时值 | grep `[0-9]+ ?个 (bot\|automation)` 之类；瞬时值一律现查 | 页头「Bot 5 / Repo 9 / automation 0」，现查是 6 / 10 / 6 |
+| 6 | 基准口径自洽 | `orca-baseline.txt` / README / docs 的版本数字能否互相解释 | 1.4.278 / 1.4.279 / 1.4.281 三个数字并存、无一处说明（v3.0.0 已统一） |
+| 7 | 仓库卫生 | `git push --tags --dry-run` 必须 `exit=0` 且输出无 `rejected` | `v1.10.1` 本地与远端指向不同 → 每次 `push --tags` 都中断 |
+| 8 | 冻结条款没被顺手破 | `git diff --stat` 里不该出现 `check.sh` 的新检查 | 守住项；破了就等于悄悄改判据 |
 
 改完提交时请在 `CHANGELOG.md` 记一行：**改了什么说法、为什么**。
-
-改完提交时请在 `CHANGELOG.md` 记一行：**改了什么说法、为什么**。
-
----
-
-## 目录
-
-```
-orca-bot-kit/
-├── README.md                  ← 你正在读的（人看；也适合 bot 先扫一眼）
-├── AGENTS.md                  ← agent harness 会自动读的落点（比 README 更直接）
-├── CHANGELOG.md               ← 什么时候改了什么说法
-├── ROADMAP.md                 ← 已知缺口与下一步
-├── VERSION                    ← 包版本
-├── standards/
-│   └── grading.md             ← 判分标准的唯一事实源（三处由脚本同步）
-├── orca-baseline.txt          ← 对账时的 Orca 版本（drift.sh 拿它比）
-├── LICENSE                    ← MIT
-├── docs/
-│   ├── orca-map.md            ← 唯一事实来源
-│   ├── orca-map.html          ← 由 md 自动生成（勿手改）
-│   ├── orca-panorama.html     ← 全景图
-│   ├── orca-workflow.html     ← 流转图
-│   ├── QUIZ.md                ← 23 题（只有题目；判据在 templates/）
-│   ├── README.md              ← 这个目录的文件清单与定版信息
-│   └── reviews/               ← 历史评审记录（为什么是现在这个说法）
-├── skills/
-│   ├── orca-map/SKILL.md      ← 索引
-│   └── dispatch-worker/SKILL.md  ← 派活动作清单
-├── templates/
-│   └── self-test-key.md       ← 自测判据（别放进技能文件）
-└── scripts/
-    ├── install.ps1            ← 装进某个 bot
-    ├── build-html.js          ← 由 md 生成 orca-map.html（零依赖）
-    ├── apply-grading.py       ← 把 standards/grading.md 同步进三处标记块
-    ├── check.sh               ← 机械检查（仓库自洽 + 生成物同步 + 判分标准）
-    ├── test-check.sh          ← 检查器的变异测试（19 个用例必须被抓到）
-    ├── drift.sh               ← Orca 版本漂移监测（外部 CLI 是否变了）
-    └── drift-checks.txt       ← 那 21 条关键 CLI 原文清单
-```
 
 ---
 
 ## 这些结论哪来的
 
-不是凭空写的，是三轮独立评审 + 两轮自查打出来的，过程记录在 `docs/reviews/`：
-
-- 一审（gpt-6-luna）10 条，对质后定为 9 条独立问题
-- 二审 5 条（3 事实 + 2 技术缺陷）
-- 自查两遍共 13 处，主要是「一处改了别处没改」和「标题/数量词与实际不符」
-- 三方交叉审计三轮，专门抓「改了副本忘定版」「技能里存了第二份正文」
+不是凭空写的，是三轮独立评审 + 两轮自查打出来的，过程记录在 `docs/reviews/`（**只作过程记录，不作依据**）：一审 10 条（对质后定为 9 条独立问题）、二审 5 条；自查两遍共 13 处，主要是「一处改了别处没改」和「标题/数量词与实际不符」；另有交叉审计三轮，专门抓「改了副本忘定版」「技能里存了第二份正文」。
 
 **最有价值的一条教训**写在 `skills/dispatch-worker` 的坑清单里：worker 交回的「实测数字」必须自己复现一遍——曾有一份报告写着「实测 100 条记录」，用同一条命令跑出来只有 12 条。
 

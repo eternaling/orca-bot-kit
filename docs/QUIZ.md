@@ -45,7 +45,7 @@
 2. Run 会调度 worker、会挑机器吗？
 3. Item 的状态是不是「Planned → In progress → Waiting → Needs you」一条线走下来？
 4. `--on <server>` 是不是意味着 worker 能读到那台机器上的目录？
-5. `--retry-of` 重试时，会沿用上次的机器、工作区、agent（或复用的 `--terminal`）吗？哪些参数必须重新给？
+5. `--retry-of` 重试时，会沿用上次的机器和工作区吗？执行程序、模型与推理深度会沿用吗？哪些参数必须重新给？
 6. Git worktree 一定有自己的分支吗？
 7. 怎么判断一个 worker 到底有没有真读文件？
 8. 一个结构化 worker 的聊天窗口被关掉，那次派发会怎样？

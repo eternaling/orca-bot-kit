@@ -44,10 +44,11 @@ Run → Task → Dispatch → Worker
 | --- | --- |
 | **Run** | 命名空间 + 收件箱。自己不调度、不挑机器。不绑 Run 时 `worker-start` 会自己建一个。 |
 | **Task** | 要做的事。状态：`pending / ready / dispatched / completed / failed / blocked`。 |
-| **Dispatch** | 一次派发的记录（`ctx_…`）。同一个 Task 可以重试多次、有好几个 dispatch。它的 `state` 是 `ready` / `succeeded` / `failed` / `stopped`（四值，**与 Task 六态不是一套**，见参数取值与自测第 17 题） |
+| **Dispatch** | 一次派发的记录（`ctx_…`）。同一个 Task 可以重试多次、有好几个 dispatch。它的 `state` **至少五值**：`ready` / `succeeded` / `failed` / `stopped` / **`abandoned`**（2026-11-29 在 1.4.281 与 1.4.282 实测到 `abandoned`，官方未公布完整枚举，以实测为准；**与 Task 六态不是一套**，见参数取值与自测第 17 题） |
 | **Worker** | 受监督的执行实例，由某个 Agent 启动。 |
 
 **Worker ≠ Agent。** Worker 是执行实例，Agent 是启动它的执行程序：`pi / claude / codex / cursor / antigravity / muse / zcode / opencode / opencode2`。所谓「worker 分好几种」，其实是 Agent 类型不同，加上承载形态不同。
+⚠️ 但 CLI 原文的列举里**没有 `pi`**：`--agent takes an Orca agent id enabled on the worker server, such as claude, codex, cursor, antigravity, muse, zcode, opencode, or opencode2.` —— 它是 `such as` 的**开放列举（非穷尽）**，`pi` 是本机实测在用的（本仓库所有 worker 都是 pi）。别把 `pi` 当成「原文里有」，也不要说成「不存在」。
 
 **承载形态至少两种：**
 
@@ -69,6 +70,11 @@ Run → Task → Dispatch → Worker
 
 - 「一个分支一个目录」只描述 Git worktree；主工作树留在 repo 原路径，新工作区才在根目录下。
 - worker **不是必须**新建工作区（可用 `--worktree current` / 已有工作区）。
+- **`--worktree current` = 发起它的 bot 的 folder 工作区**（实测：`workspace=folder:49c56bbf…`，即 `C:\Users\night\.orca\bots\local-bot`），**不会新建工作区**。⚠️ **写手别用**——那里是 bot 自己的家目录（SOUL / MEMORY / 技能全在里面），只适合只读活。
+- **有目标项目就用 `--worktree new-top-level --repo <项目>`**：建完 `parent` 与 `workspaceLineage` 都是 `null`（2026-11-29 实测），工作区**直接归项目**，侧标「项目」下看得到；用 `new-child` 则挂到发起它的 bot 的 folder 下，**只在 Bots 里出现**。
+- **两者的代价不一样，实测**：归项目的活**不会**出现在 bot 侧 `orca bot work list` 的 `workspaces` 栏（那栏是 lineage 驱动的）；worker 记录（`items`，含工作区名、dispatchId、PR）**不受影响**。所以「项目的活」用 `new-top-level`、「自己的活」用 `new-child`，按**归属**选，不按习惯。
+- ⚠️ `orca worktree create … --no-parent` **不会**脱开 folder lineage（实测建完仍带 `parent: folder:<bot>`，尽管它 help 写着 `independent of the current context`）；要真正脱开，用 `worker-start` 的 `new-top-level`。
+- **`new-child` 从「已提交的」分支切出，看不到主检出里未提交的改动**（实测：主检出改了 4 个文件，新工作区读到的还是上一个提交）。所以「攒着改动不发版」期间派活改仓库，worker 会在**旧内容**上工作 —— 派之前要么先提交，要么在 spec 里写明「你看到的是 X 版本，不是最新」。
 
 ## ④ 跟踪
 
@@ -105,8 +111,8 @@ Item 和 Automation 都是**辅助跟踪手段**，不是活着的必经层级�
 | 3 | Bot | **派发前先确认对方够得到料** | `--on` 选的是 worker 所在的 Orca server，Run 和发起命令仍在当前 server；**不保证它读得到另一台机器上的目录** |
 | 4 | Bot | 写 spec 并派发 | 范围、不可动的东西、验收证据、交付格式；模型用 `--model provider/id` + `--effort off…max`；目标是 `current` 或已有工作区时**不带** `--name/--repo/--base-branch/--display-name/--comment/--setup`（会被拒）；`--item` **不能与** `--on` 同用 |
 | 5 | Worker | 在**选定的**工作区里干（新建 / 已有 / current 都可能）：改 → 验证 → 报告 | 不一定都开 PR；一个工作区一个写手；多人协作先划清文件所有权 |
-| 6 | Bot | 不等轮询：靠 Orca 通知，但要分清四种结局 | **成功 → 第 7 步**；**其余三种**（失败 / 等人类回答 / 能力不符）分别走三条岔路 |
-| 7 | Bot | 验收：看实际改动 + 测试证据 + 剩余事项 | 按风险决定要不要 reviewer；验收不过回第 4 步，不重开一件事 |
+| 6 | Bot | 不等轮询：靠 Orca 通知，但要分清四种结局 | **成功 → 第 7 步**；**其余三种**（失败 / 等人类回答或要授权 / 能力不符）分别走三条岔路（“等人类回答”与“要授权”两类都在岔路二，但处置不同：前者是 `reply`，后者是 `deny` / `approve`） |
+| 7 | Bot | 验收：看实际改动 + 测试证据 + 剩余事项 | 按风险决定要不要 reviewer；验收不过就带着问题回第 4 步重派——但注意**改了 spec 就是新建 Task**（不是重试），别把同一件事拆成两条账 |
 | 8 | **你** | 看结论 + 拍板；点头之后才清理场地 | `orca worktree rm` 由 bot 执行，你只管点头 |
 
 真实案例：读本机两份 HTML → 选执行方式 → 先确认它读得到 → 派发 → 验收 → 清理。**第一次就是第 3 步没验，白跑三次**（一次自称无权限照写、两次承载被关掉）。
@@ -115,11 +121,15 @@ Item 和 Automation 都是**辅助跟踪手段**，不是活着的必经层级�
 
 ### 岔路一：失败 / 卡死
 
-检查 Dispatch 的状态与原因，再决定（注意：`worker-show` 里的 `state` 是 **Dispatch** 的状态：`ready` / `succeeded` / `failed` / `stopped`，**不是** Task 的六态）：
+检查 Dispatch 的状态与原因，再决定（注意：`worker-show` 里的 `state` 是 **Dispatch** 的状态：`ready` / `succeeded` / `failed` / `stopped` / **`abandoned`**（实测至少这五个），**不是** Task 的六态）：
+
+- `state=abandoned`：是「已放弃」的栅栏，**不是「已停」** —— 进程可能还活着，而且之后 `worker-stop` / `worker-release` 都是 no-op（见下面那张表的实测）。不要把它当成 stopped 处理。
 
 - **`stopReason=lost` / liveness `unverifiable`：先别动。** 原 agent 可能仍在跑，此时**既不授权发信也不授权重试**，先 `worker-show` 判断，不确定就报告不确定
+  - 原文出处提醒（2026-11-29 实测）：`stopReason` 在 `orca orchestration <子命令> --help` 与 `orca agent-context --json` 里**零命中**，只在 **`orca skills get orchestration`** 的 notes 里（`An escalation with stopReason means the worker stopped without …`）。别因为前两处搜不到就说「无依据」，也别把字段名当成能直接查的东西。
 - `state=failed` 或 `stopReason=exited`：进程退出已确认 → 看原因 → 需要就 `worker-stop`，再按下一条重试
-- **重试 ≠ 复制**：`--retry-of` 配 `--task <失败的那个>`，且**不继承位置**，`--on / --worktree / --agent（--terminal）` 四组都要重述
+- ⚠️ **`--full` 的 `Progress:` 行不是进度判据。** 它只在你用 `task-update --note` 写过时才有（原文 `--note (<= 500 chars, active workers only, omit --id) records passive progress on your active Dispatch without changing status`），对应 JSON 的 `progressNote` / `progressUpdatedAt`，**原地覆盖只留最后一条、不自动写、不累积**（实测：全机 276 条 dispatch 里只有 1 条有它）。判断干到哪一步看 `stage` / `state` / `Agent liveness` / `Next action` / `Attention`，活着的再加 `activity` / `lastActivity`；要细到「正在做什么」只能读终端（`worker-read`）。
+- **重试 ≠ 复制**：`--retry-of` 配 `--task <失败的那个>`。**位置不继承**（`--on` / `--worktree` 要重述），但 **`--agent` 不用重述**（默认从被重试的 Dispatch 继承），**`--model` / `--effort` 在两者都不传时作为一个整体继承**。原文：`does not inherit placement; repeat the intended --on/worktree choices (without --terminal, --agent defaults from the retried Dispatch, and --model/--effort carry over as a unit when neither is passed and supported on the retry target)`。⚠️ 重试**远程拥有的** Dispatch 时只保留 `--agent`，**不保留 model/effort**（原文 `Retrying a remote-owned Dispatch here keeps only --agent, not --model or --effort`）。重试关系会记在新 dispatch 的 `retryOfDispatchId` 字段上（`--json --full` 可见），可以用它核「这是不是真的重试」
 - **改了 spec，就是新建一个 Task，不算重试**（CLI：`--spec creates a new one`）→ 只有两条路：**要么放弃重试链按新 Task 派，要么不动 spec 去重试**
 - 三条兜底：**换 agent / 换机器 / 自己接手**
 
@@ -128,10 +138,23 @@ Item 和 Automation 都是**辅助跟踪手段**，不是活着的必经层级�
 | | 行为 |
 |---|---|
 | `worker-stop --dispatch <id>` | 真的停：关它的 agent 终端（`closed_agent_terminal`）、连同它启动的 helper 一起停；**从不删工作区** |
-| `worker-abandon --dispatch <id>` | **只隔离、不碰进程**：原文 `Retains all possibly-live resources and performs no process or filesystem action.` 用在「我不确定它是不是还活着」的场合 |
-| `worker-release --dispatch <id>` | 完事后的清理：只关那个 coordinator 自己开的终端，可重复调（幂等） |
+| `worker-abandon --dispatch <id>` | **只隔离、不碰进程**：原文 `Retains all possibly-live resources and performs no process or filesystem action.`，官方 summary 是 `Fence a worker without claiming its process stopped`。用在「我不确定它是不是还活着」的场合 |
+| `worker-release --dispatch <id>` | 只对 **settled** 的 worker 有效（usage `Release the terminal of one settled supervised worker`）：只关那个 coordinator 自己开的终端，可重复调（幂等） |
 
-**要取消一个 Task**（想真取消的，不要等它跑完）：先 `worker-stop` 或 `worker-abandon` 把 worker 处理掉，再 `task-update --id <task> --status failed --result cancelled`；以后想重做，`worker-start --retry-of` 会重开它（CLI 原文就给了这个顺序）。
+⚠️ **2026-11-29 实测（1.4.281 / 1.4.282 均复现）：`abandon` 是单向的，事后没 CLI 出口能停它。**
+
+派一个正常干活的 worker → 中途 `worker-abandon` → 回执 `processAction=none` + `warning="Possibly-live resources were retained; no process was stopped or deleted."`，然后：
+
+- transcript 在 35 秒内 **15,017 → 20,831 字节**，`liveness` 仍是 `live` → **进程真的没停**（kit 的原文准确）
+- 再 `worker-stop` → `state=abandoned alreadySettled=true processAction=none`，**什么也没做**，`liveness` 依旧 `live`
+- 再 `worker-release`（两次）→ `state=retained reason=identity_unproven processAction=none`，**也是空操作**
+- `orca terminal close --terminal <它的 handle>` → 被拒：`is a chat worker, not a terminal`（structured 承载关不掉）
+
+**所以：abandon 只适用于「我现在不想再跟它说话」，不适用于「把活收掉」。要真停，必须在 settle 之前就 `worker-stop` —— 先 abandon 就晚了。** 另外 `worker-list` 的文本视图确实会显示 attention（实测该 worker 那行带 `attention=failure,interruption`）。
+
+**要取消一个 Task**（想真取消的，不要等它跑完）：先 `worker-stop` 把 worker 真停掉（**不要用 `worker-abandon` 代替** —— 它不碰进程，而且事后 `stop`/`release` 都变成 no-op，见下面那张表），再 `task-update --id <task> --status failed --result cancelled`；以后想重做，`worker-start --retry-of` 会重开它（CLI 原文就给了这个顺序）。
+
+**停掉之后还能读已产出的部分**：`worker-stop` 只关 agent 终端（回执 `processAction=closed_agent_terminal`）、**从不删工作区**；`worker-read --source auto` 仍能拿到中断前的内容（实测 25.7KB 可用，会附带 `Oversized transcript text was clipped` 警告并给一个 continuation cursor）。
 
 **不盲目重启。** 回到主路第 3–4 步，或直接收口。
 
@@ -139,11 +162,26 @@ Item 和 Automation 都是**辅助跟踪手段**，不是活着的必经层级�
 
 worker 停下等人类回答时是 **healthy，不是失败**。该回答就回答（`orca orchestration reply --id <msg_id> --body <text>`），该你拍板就变成 Item 的 Needs you。回答后它继续；否则挂在你身上。
 
-**怎么判它真在等人**（别靠猜）：`worker-show --dispatch <id> --full` 里的 **`observation.agentWait`**——它非空就说明 worker 挂在一个只有人能回答的 prompt 上，并带证据来源（`hook` / `prompt-text` / `title`）；`null` 表示 Orca 看过、没在等人。
+⚠️ **同一个问题可能重复投递**（实测 1.4.282：一个 worker 的 `ask --wait` 投了**两条同文本** question，只答第一条不够）—— 答完必须复核 `attention` 是否还含 `input`，还在就再答一次（每条 `--id` 不同）。
 
-⚠️ 表面字段不可靠：`waitingOnHuman=unknown` 是**常态**（实测 `failed` / `stopped` / `succeeded` 记录全是 unknown），不能当「在等人」的证据；`agentWait` 也只在 `--full` 里出现，普通 `--json` 看不到。
+**怎么判它在等你**（2026-11-29 在 **Orca 1.4.282** 实测；1.4.281 同结果；换版本要重核）：
 
-还有一类不是「等人」而是「要授权」：worker 弹权限请求时用 `deny --dispatch <id> --prompt <approval_id> --reason <text>` 拒掉它——**worker 会带着这个理由继续走**，不是卡死，别去 stop。
+| 判据 | 它在等你时 | 它在干活时 | 可用性 |
+| --- | --- | --- | --- |
+| `worker-show --json` 的 **`attention`** | `["input"]` | **该键根本不出现** | ✅ **首选**（已按「要人动手」过滤） |
+| `--full` 的 **`Next action`** | 自指的 `orca orchestration worker-show --dispatch <id>` | `none` | ✅ 可用 |
+| `--full` 的 **`Attention:` 行** | `input` | 常是 `root_completion` | ⚠️ **不可靠**：不过滤，**已完成的 worker 也会显示** |
+| `--json --full` 的 `projection.attention.categories` | `["input"]` | `["root_completion"]` 等 | ⚠️ 全集，要自己看 `requiresAction` |
+| `observation.agentWait` | **本机从不出现** | 同左 | ❌ 本机 40/40 缺席 |
+| `waitingOnHuman` | `unknown` | `unknown` | ❌ 恒 `unknown`，永远不是证据 |
+
+`agentWait` 的原文三态仍然成立（如果某台 host 真给了这个字段）：非空=在等、`null`=看过没等、**缺席=从没看过**（`An absent field means it never looked … and never means the worker is not waiting.`）。但本机只出现「缺席」，所以 `--full` 固定打 `Interactive wait: unknown (not evaluated)`。
+
+`waitingOnHuman=unknown` 的原因就是上面那条：`agentWait` 从没被评估 ⇒ 永远 unknown（实测 52/52，含 `ready`/`succeeded`/`stopped`/`failed`），**跟记录结局无关**，别写成「这类记录碰巧都是 unknown」。
+
+⚠️ `--json` 与 `--json --full` 是**两套 schema**：前者平铺（`dispatchId` / `attention` / `next` …），后者嵌套（`dispatch` / `worker` / `projection` / `observation` …）。别拿一套的字段路径套另一套。
+
+还有一类不是「等人」而是「要授权」：worker 弹权限请求时用 `deny --dispatch <id> --prompt <approval_id> --reason <text>` 拒掉——**worker 带着理由继续走**（原文 `the worker carries on`），不是卡死，别去 stop。三条限制：① `--prompt` 的 approval id **来自报这个 prompt 的 escalation**；② Orca 只挑该 prompt 自带的 refuse-once 选项，**没得拒就拒绝执行**；③ 反方向还有 `orca orchestration approve`（`deny --help` 里点名），但它**不在 `agent-context` 的命令清单里**，只看 `agent-context` 会系统性地漏掉它。
 
 ### 岔路三：能力不符
 
@@ -186,6 +224,13 @@ worker 停下等人类回答时是 **healthy，不是失败**。该回答就回�
 
 ## 参数取值（全文档唯一一份；会随版本变，引用前 `orca orchestration worker-start --help` 重验）
 
+⚠️ **引文来源**：本节引的都是 `--help` / `agent-context` 的原文。**运行时报错另有措辞**，实测两例（2026-11-29，1.4.281 / 1.4.282 均复现）：
+
+- `--item` 与 `--on`：help 说 `It can't be combined with --on.`；实跑报 `--item can't be combined with --on: worker-start --item starts workers on this computer, where the item is.`
+- current／已有工作区带创建类参数：help 说 `Creation flags (…) are rejected for current/existing worktrees.`；实跑报 `Creation and setup options apply only to new-child or new-top-level worktrees.`
+
+两种都算依据；**真跑一条命令拿到的报错比抄 help 更强**。别因为「跟 help 逐字不一样」就判对方没依据。
+
 用法行原文（节选）：
 
 ```text
@@ -200,18 +245,20 @@ worker 停下等人类回答时是 **healthy，不是失败**。该回答就回�
 | `--worktree` | **问「几种取值」答四种**（`current` / `selector` / `new-child` / `new-top-level`；`selector` 是一**类**不是一种）；selector 形如 `name:<x>` / `path:<x>` / `id:<repo-id>::<path>` / `folder:<id>` / `branch:<x>` / `issue:<n>` / `identity:<…>` / `active`（= `current`） |
 | `--agent` / `--terminal` | **二选一**（用法行 `(--agent <agent> \| --terminal <handle>)`）。`--agent` 是 `such as` 开放列举（口径 4）；`--terminal` 复用已发出的终端 handle，此时**不给 `--worktree`**（原文 `When reusing --terminal, omit --worktree to start in that terminal's own workspace`）。读产出不受承载形态影响，一律 `worker-read --source auto` |
 | `--model` + `--effort` | `--model provider/id`；`--effort` 必须配 `--model`，取 `off / minimal / low / medium / high / xhigh / max`（pi 映射到它的 thinking level）；`--model`、`--effort` 都不能与 `--terminal` 同用 |
-| `--item <n>` | 与 `--on` 互斥（硬限制 2）；派到别的机器就事后再挂：`orca bot item link <n> dispatch:<id>`（`item comment` 只写字，不算挂账） |
+| `--item <n>` | 与 `--on` 互斥（硬限制 2）；派到别的机器就事后再挂：`orca bot item link <n> dispatch:<id>`（`item comment` 只写字，不算挂账）。⚠️ **item 已 closed 时会被拒**：`item_closed: Item N is done; reopen it with … or add a new one.`（实测 1.4.282），派新活前先建新 item 或重开旧的 |
 | `--retry-of <dispatch_id>` | 必须配 `--task <失败的那个>`（原文 `--retry-of needs --task naming the failed Task`）；`--spec` 会新建 Task、位置不继承，处置在岔路一 |
 | `--keep-open` | 默认干完自己关：`Finished workers close on their own unless started with --keep-open`；新建工作区那两种还要看回执里的 `keepOpenByDefault` |
 | 创建类参数 | `--name` / `--repo` / `--base-branch` / `--display-name` / `--comment` / `--setup`：原文 `Creation flags (…) are rejected for current/existing worktrees.` 只对 `new-child` / `new-top-level` 用（见主路第 4 步） |
+| `--task` × `--spec` | **二者互斥**：`--task and --spec are mutually exclusive`（实测）。要重派一个已有 Task 就别再给 `--spec`；给了 `--spec` 就是新建一个 Task |
+| `--deps` | 传 JSON 数组的 task id（`Invalid --deps: must be a JSON array of task IDs`）。**实测语义**：依赖未完成时该 Task 是 `pending`，派不动 → `task_not_startable: Task … is pending; only a ready Task can start`；依赖全部完成后它**自动变 `ready`**（不需要手工解锁）。想等依赖：`orca orchestration check --wait --json` |
 
 ---
 
-# 命令面（Orca 1.4.281 实测：`orca orchestration` 31 个子命令）
+# 命令面（Orca 1.4.282 实测：`orca orchestration` 31 个子命令）
 
 前面的章节讲**概念与判断**；这一节讲**你手边到底有哪些命令**。不常用的命令不必背，但要知道它存在——否则会绕着弯做事。
 
-## 你日常用的（十个）
+## 你日常用的（十一个）
 
 | 命令 | 干什么 |
 |---|---|
@@ -228,12 +275,13 @@ worker 停下等人类回答时是 **healthy，不是失败**。该回答就回�
 
 | 命令 | 什么时候用 |
 |---|---|
-| `worker-keep-open` | 不想让它干完就关（取消自动释放的那个例外）；`worker-release` 可手动清掉这个例外 |
-| `deny` | 拒掉 worker 的权限请求，**它带着理由继续跑**（不是杀它） |
+| `worker-keep-open` | 不想让它干完就关（取消自动释放的那个例外）。实测：回执 `state=retained reason=user_requested`，`worker-show --full` 里 **`Auto-release` 行消失**；`worker-release` 可清掉这个例外（回执 `state=released processAction=closed_agent_terminal archive="transcript [captured]"`，再调一次得 `already_released`，幂等） |
+| `deny` | 拒掉 worker 的权限请求，**它带着理由继续跑**（不是杀它）；配套的反方向是 `approve`（**只在 `--help` 里，不在 `agent-context` 的命令清单里**） |
+| `ask` | **worker 向你提问的入口**（`--question` / `--resume <msg_id>`，加 `--wait` 等回答）。它发了 question 你才会收到消息；你收到后用 `reply --id <msg_id>` 回答。两边都不在别的表里，容易漏 |
 | `task-create` / `task-list` / `task-update` | 自己建任务、看状态、改状态（含「取消」那套） |
 | `dispatch` | 把一个 Task 派到**已有终端**（与 `worker-start` 新建不同）；`--dry-run` 可以先看 preamble |
 | `dispatch-show` / `request-show` | 查 dispatch 上下文；**不确定上一次改动有没有生效**时用 `request-show`（只读，安全） |
-| `gate-create` / `gate-resolve` / `gate-list` | **决策门**：把一个 Task 卡在“等人拍板”上。比在聊天里问一句更结构化 |
+| `gate-create` / `gate-resolve` / `gate-list` | **决策门**：把一个 Task 卡在“等人拍板”上。实测链路：`gate-create --task <id> --question <text> --options '["是","否"]'` → **该 Task 变 `blocked`**；`gate-list` 看到 `status=pending`；`gate-resolve --id <gate> --resolution <text>` → gate 变 `resolved`、**Task 回到 `ready`**（可派了）。`--options` 是 JSON 数组。比在聊天里问一句更结构化 |
 | `run-create` / `run-use` / `run-current` / `run-list` / `run-show` | 管 Run（命名空间 + 收件箱） |
 | `reset` | 清 orchestration 状态（`--all` / `--tasks` / `--messages`），破坏性，少用 |
 

@@ -13,10 +13,10 @@
 
 ## 定版信息
 
-- 包版本：见仓库根目录 `VERSION`（当前 `3.0.0`）
+- 包版本：见仓库根目录 `VERSION`（当前 `4.0.0`）
 - 定版日期：2026-11-29
-- **判据核对基准**：Orca **1.4.281**——判据最后一次逐条核过 Orca 的版本（`orca bot list` / `orca repo list` / `orca automations list` / `orca orchestration worker-show` / `agent-context --json` 实测）
-- **当前对账版本**：`orca-baseline.txt` = `1.4.281`——`scripts/drift.sh` 用它跟 `orca --version` 比；两者不等只说明「该对账了」，不等于判据失效（判据是否失效看原文命中数）
+- **判据核对基准**：Orca **1.4.282**——判据最后一次逐条核过 Orca 的版本（`orca bot list` / `orca repo list` / `orca automations list` / `orca orchestration worker-show` / `agent-context --json` 实测）
+- **当前对账版本**：`orca-baseline.txt` = `1.4.282`——`scripts/drift.sh` 用它跟 `orca --version` 比；两者不等只说明「该对账了」，不等于判据失效（判据是否失效看原文命中数）
 - 两个数字现在相同，但含义不同：前者是上一次逐条核对的时刻，后者是对账脚本的比对基准
 - 升级或判据变更的经过见仓库根目录 `CHANGELOG.md`
 - **瞬时值不写进文档**（bot 个数、项目数、automation 数、工作区根目录）：一律现查
@@ -36,4 +36,4 @@
 
 ## 改之前
 
-读仓库根目录 `README.md` 的「维护」一节。同步清单只在那里写一份，别处引用它、不要各自枚举。
+读 **`docs/orca-map.md` 的「维护」一节**。同步清单**只存一份**，就在 md 维护段那一句里——这里不拄第二份，也不要各自枚举（历史上就是拄成两份后漂移的）。
