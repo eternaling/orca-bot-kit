@@ -2,13 +2,18 @@
 # 用法：
 #   .\scripts\install.ps1 -BotName "my-bot"
 #   .\scripts\install.ps1 -BotName "local-bot" -DocsDir "D:\mydocs\orca-map"
-#   .\scripts\install.ps1 -BotName "my-bot" -SkipPiTrust   # 不替你在 pi 的 trust.json 里登记
+#   .\scripts\install.ps1 -BotName "my-bot" -SkipPiTrust    # 不替你在 pi 的 trust.json 里登记
+#   .\scripts\install.ps1 -BotName "my-bot" -GlobalSkills   # 该 agent 没有项目级技能目录时，改它的用户级目录
 # 不传 -BotName 时会列出可选的 bot 目录。
+#
+# 第 5/5 步按 bot.json 里的 agent 分派：技能落到「那个 agent 会读的目录」，门槛（目前只有 pi 有）顺手登记，
+# 并且每次都打印「哪部分是实测、哪部分未核」。agent 对照表见 README 的「支持矩阵」。
 
 param(
     [string]$BotName,
     [string]$DocsDir = "$HOME\.orca\docs\orca-map",
-    [switch]$SkipPiTrust
+    [switch]$SkipPiTrust,
+    [switch]$GlobalSkills
 )
 
 $ErrorActionPreference = "Stop"
@@ -65,65 +70,159 @@ Write-Host "   standards\grading.md"
 
 Write-Host "== 5/5 让技能真的进会话（按 bot 的 agent 分派）" -ForegroundColor Cyan
 
-# 目录表来源：Orca 1.4.282 的 provider registry（skill-install-providers）里的
-# globalSegments / workspaceSegments。没列到的 agent 在 Orca 里没有技能目录，靠 md 指针。
-$AgentSkillDirs = @{
-    "claude"      = @(".claude/skills")
-    "cursor"      = @(".cursor/skills")
-    "droid"       = @(".factory/skills")
-    "continue"    = @(".continue/skills")
-    "trae"        = @(".trae/skills")
-    "grok"        = @(".grok/skills")
-    "aug"         = @(".augment/skills")
-    "zcode"       = @(".zcode/skills")
-    "codebuddy"   = @(".codebuddy/skills")
-    "kiro"        = @(".kiro/skills")
-    "antigravity" = @(".gemini/config/skills")
-    "openclaude"  = @(".openclaude/skills")
+# ── 这张表回答两件事：①这个 agent 从哪个目录读技能 ②放进去之后还差什么才会被读到 ─────────────
+# 依据只有两处，都能当场复核（Orca 1.4.282 本机安装目录）：
+#   A. provider registry：
+#      <Orca>\resources\app.asar.unpacked\out\main\chunks\skill-install-providers-*.js
+#      每条是 {id, displayName, globalSegments, workspaceSegments, homeEnv?}。
+#      globalSegments = 用户级目录；workspaceSegments = 项目级目录；null = 该 agent 在 Orca 里没有那一级目录。
+#   B. 技能扫描根：
+#      同目录 skill-native-discovery-*.js 里的 home-codex / home-agents / home-opencode / home-pi / home-omp /
+#      home-qoder / home-prime-agent / home-muse / home-copilot / home-gemini / home-antigravity-cli，以及
+#      仓库级 .codex/.cursor/.github/.qoder/.opencode/.prime/agent 这几条。
+#      ⚠ B 只证明「Orca 会去这里扫」，**不证明「那个 agent 会读这里」**——后者要装了它才测得出来。
+#
+# 证据等级（脚本每次都打印它）：
+#   实测 = 本包在真机跑过对照实验：pi 1.6.1、Claude Code 2.1.332
+#   未核 = 只有 A/B 的源码依据，没跑过；也不知道它有没有 pi 那种「项目信任门」
+#   无   = A 说两级目录都是 null、B 里也没有它 → 本包不替它建链接（建了没人读，那叫假装支持）
+#
+# 这张表与 README「支持矩阵」是同一张表，改一处要同时改另一处（脚本读不了 README）。
+function New-AgentPlan {
+    param([string[]]$Ws, [string[]]$Gl, [string]$Gate, [string]$Evidence, [string]$Note)
+    @{ Ws = @($Ws); Gl = @($Gl); Gate = $Gate; Evidence = $Evidence; Note = $Note }
 }
-# 与 agent 无关的两条共享约定：pi / codex 这类 agent-skills 实现读 .agents/skills，Claude Code 读 .claude/skills
-$SharedSkillDirs = @(".agents/skills", ".claude/skills")
+
+$Plans = [ordered]@{}
+# —— 组 A：实测（本包真跑过）———————————————————————————————————————————————
+$Plans['pi']         = New-AgentPlan -Ws @('.agents/skills')     -Gl @()                          -Gate 'pi-trust'  -Evidence '实测' -Note 'pi 读 <cwd>/.agents/skills，但把它当「需要项目信任」的资源'
+$Plans['claude']     = New-AgentPlan -Ws @('.claude/skills')     -Gl @()                          -Gate 'none'      -Evidence '实测' -Note '非交互 -p 下也注入项目级 .claude/skills，没有信任门'
+# —— 组 B：有目录（源码依据），未实测 ————————————————————————————————————————————
+$Plans['codex']      = New-AgentPlan -Ws @('.codex/skills')      -Gl @('.codex/skills')           -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B'
+$Plans['cursor']     = New-AgentPlan -Ws @('.cursor/skills')     -Gl @('.cursor/skills')          -Gate 'unknown'   -Evidence '未核' -Note 'registry 只有用户级，项目级 .cursor/skills 来自扫描根 B'
+$Plans['droid']      = New-AgentPlan -Ws @('.factory/skills')    -Gl @('.factory/skills')         -Gate 'unknown'   -Evidence '未核' -Note 'registry workspaceSegments = .factory/skills'
+$Plans['continue']   = New-AgentPlan -Ws @('.continue/skills')   -Gl @('.continue/skills')        -Gate 'unknown'   -Evidence '未核' -Note 'registry workspaceSegments = .continue/skills'
+$Plans['trae']       = New-AgentPlan -Ws @('.trae/skills')       -Gl @('.trae-cn/skills')         -Gate 'unknown'   -Evidence '未核' -Note '用户级叫 .trae-cn、项目级叫 .trae，两级不同名'
+$Plans['grok']       = New-AgentPlan -Ws @('.grok/skills')       -Gl @('.grok/skills')            -Gate 'unknown'   -Evidence '未核' -Note 'registry 有 homeEnv = GROK_HOME'
+$Plans['aug']        = New-AgentPlan -Ws @('.augment/skills')    -Gl @('.augment/skills')         -Gate 'unknown'   -Evidence '未核' -Note 'registry workspaceSegments = .augment/skills'
+$Plans['muse']       = New-AgentPlan -Ws @()                     -Gl @('.config/muse/skills')     -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B'
+$Plans['zcode']      = New-AgentPlan -Ws @()                     -Gl @('.zcode/skills')           -Gate 'unknown'   -Evidence '未核' -Note 'registry 只有用户级'
+$Plans['codebuddy']  = New-AgentPlan -Ws @('.codebuddy/skills')  -Gl @('.codebuddy/skills')       -Gate 'unknown'   -Evidence '未核' -Note 'registry workspaceSegments = .codebuddy/skills'
+$Plans['kiro']       = New-AgentPlan -Ws @('.kiro/skills')       -Gl @('.kiro/skills')            -Gate 'unknown'   -Evidence '未核' -Note 'registry 有 homeEnv = KIRO_HOME'
+$Plans['antigravity']= New-AgentPlan -Ws @()                     -Gl @('.gemini/config/skills')   -Gate 'unknown'   -Evidence '未核' -Note 'registry 只有用户级；扫描根 B 另扫 .gemini/skills 与 .gemini/antigravity-cli/skills'
+$Plans['openclaude'] = New-AgentPlan -Ws @('.openclaude/skills') -Gl @('.openclaude/skills')      -Gate 'unknown'   -Evidence '未核' -Note 'registry 有 homeEnv = OPENCLAUDE_CONFIG_DIR'
+$Plans['opencode']   = New-AgentPlan -Ws @('.opencode/skills')   -Gl @('.config/opencode/skills') -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B；本机 opencode 1.19.6 的 --help 里没有 skills 子命令'
+$Plans['copilot']    = New-AgentPlan -Ws @('.github/skills')     -Gl @('.copilot/skills')         -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B'
+$Plans['omp']        = New-AgentPlan -Ws @()                     -Gl @('.omp/agent/skills')       -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B'
+$Plans['prime-agent']= New-AgentPlan -Ws @('.prime/agent/skills')-Gl @('.prime/agent/skills')    -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B'
+$Plans['qoder']      = New-AgentPlan -Ws @('.qoder/skills')      -Gl @('.qoder/skills')           -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B'
+# —— 组 C：无目录依据（A 两级 null 且 B 里没有）→ 不建链接，只留兜底 ————————————————————
+foreach ($id in @('autohand','goose','crush','command-code','mistral-vibe','qwen-code','rovo','openclaw',
+                  'devin','amp','kilo','cline','kimi','opencode2','mimo-code','qoder-cn','codebuff',
+                  'freebuff','ante','jcode','dsh')) {
+    $Plans[$id] = New-AgentPlan -Ws @() -Gl @() -Gate 'unknown' -Evidence '无' -Note 'Orca 的 registry 与扫描根里都没有它的技能目录'
+}
+
+# 用户级目录会被这几个 agent 的环境变量改写（registry 的 homeEnv 字段）
+$HomeEnv = @{
+    'claude'     = 'CLAUDE_CONFIG_DIR'
+    'grok'       = 'GROK_HOME'
+    'kiro'       = 'KIRO_HOME'
+    'openclaude' = 'OPENCLAUDE_CONFIG_DIR'
+}
 
 $AgentName = ""
 $BotJson = Join-Path $BotDir "bot.json"
 if (Test-Path $BotJson) {
-    try { $AgentName = (Get-Content $BotJson -Raw | ConvertFrom-Json).agent } catch { }
+    try { $AgentName = [string](Get-Content $BotJson -Raw | ConvertFrom-Json).agent } catch { }
 }
-if (-not $AgentName) { $AgentName = "(bot.json 未写 agent，按 pi 处理)"; $AgentNameKey = "pi" } else { $AgentNameKey = $AgentName }
-Write-Host "   agent = $AgentName"
+$AgentGuessed = $false
+if (-not $AgentName) { $AgentName = "pi"; $AgentGuessed = $true }
 
-# 把两个技能链到该 agent 会读的目录里（Orca 自己通常已经建好同样的链接；少了才补）
-$dirs = @($SharedSkillDirs)
-if ($AgentSkillDirs.ContainsKey($AgentNameKey)) { $dirs += $AgentSkillDirs[$AgentNameKey] }
-$dirs = $dirs | Select-Object -Unique
-foreach ($rel in $dirs) {
+if ($AgentGuessed) {
+    Write-Host "   agent = pi（bot.json 里没写 agent，本脚本按 pi 处理：pi 是本包唯一实测过加载路径的 agent）" -ForegroundColor Yellow
+    Write-Host "           不是 pi 就把 bot.json 的 agent 补上再跑一次，别按 pi 的结论验收。" -ForegroundColor DarkGray
+} else {
+    Write-Host "   agent = $AgentName（来源：$BotJson）"
+}
+
+$Plan = $Plans[$AgentName]
+if (-not $Plan) {
+    Write-Host "   $AgentName 不在 Orca 的 provider registry 里（可能是新版本加的、或名字写错了）。" -ForegroundColor Yellow
+    $Plan = New-AgentPlan -Ws @() -Gl @() -Gate 'unknown' -Evidence '无' -Note '不在 Orca 的 provider registry 里'
+}
+
+# 该 agent 的用户级家目录（有 homeEnv 就听它的）
+$ProviderHome = $HOME
+if ($HomeEnv.ContainsKey($AgentName)) {
+    $envVar = $HomeEnv[$AgentName]
+    $envVal = [Environment]::GetEnvironmentVariable($envVar)
+    if ($envVal) {
+        $ProviderHome = $envVal
+        Write-Host "   用户级目录跟着环境变量走：$envVar = $envVal" -ForegroundColor DarkGray
+    }
+}
+
+# 决定这次要往哪些目录建链接
+$Targets = New-Object System.Collections.ArrayList
+foreach ($rel in $Plan.Ws) {
+    [void]$Targets.Add(@{ Rel = $rel; Root = $BotDir; Kind = '项目级' })
+}
+if ($Plan.Ws.Count -eq 0 -and $Plan.Gl.Count -gt 0) {
+    if ($GlobalSkills) {
+        foreach ($rel in $Plan.Gl) {
+            [void]$Targets.Add(@{ Rel = $rel; Root = $ProviderHome; Kind = '用户级' })
+        }
+    } else {
+        Write-Host "   $AgentName 在 Orca 里只有用户级技能目录（没有项目级）：$($Plan.Gl -join '、')" -ForegroundColor Yellow
+        Write-Host "   本脚本默认不写用户级目录 —— 那会影响本机所有项目的同名 agent。要写就加 -GlobalSkills 再跑一次：" -ForegroundColor DarkGray
+        Write-Host "     .\scripts\install.ps1 -BotName $BotName -GlobalSkills" -ForegroundColor DarkGray
+    }
+}
+
+# 逐个目录 × 逐个技能：缺链接就建 junction，建不了就复制并提示（复制不会随源头更新）
+$nKept = 0; $nLinked = 0; $nCopied = 0; $nFailed = 0
+foreach ($t in $Targets) {
+    $base = Join-Path $t.Root ($t.Rel -replace '/', '\')
     foreach ($skill in @("orca-map", "dispatch-worker")) {
-        $link = Join-Path $BotDir ($rel -replace "`/", "\")
-        $link = Join-Path $link $skill
+        $link = Join-Path $base $skill
         $target = Join-Path $BotDir "skills\$skill"
-        if (Test-Path $link) { continue }
+        if (Test-Path $link) {
+            Write-Host "   已有（未改）：$($t.Rel)\$skill" -ForegroundColor DarkGray
+            $nKept++
+            continue
+        }
         New-Item -ItemType Directory -Force -Path (Split-Path $link) | Out-Null
         try {
             New-Item -ItemType Junction -Path $link -Target $target -ErrorAction Stop | Out-Null
-            Write-Host "   补链接：$rel\$skill"
+            Write-Host "   建链接：[$($t.Kind)] $($t.Rel)\$skill -> skills\$skill" -ForegroundColor Green
+            $nLinked++
         } catch {
-            # 不能建链接时退一步复制（内容一样，只是不随源头更新）
             New-Item -ItemType Directory -Force -Path $link | Out-Null
             Copy-Item (Join-Path $target "SKILL.md") $link -Force
-            Write-Host "   补副本（建不了链接）：$rel\$skill" -ForegroundColor Yellow
+            Write-Host "   建副本（建不了链接，不会随源头更新）：$($t.Rel)\$skill" -ForegroundColor Yellow
+            $nCopied++
         }
     }
 }
 
+# ── 门槛：放进去 ≠ 会被读到。已知的门只有 pi 一道 ────────────────────────────
 $TrustPath = Join-Path $HOME ".pi\agent\trust.json"
-if ($AgentNameKey -eq "pi") {
+$GateResult = ""
+if ($Plan.Ws.Count -eq 0 -and $Plan.Gl.Count -eq 0) {
+    # 连目录都没有，就谈不上门槛：别用「未核」把「不支持」说成「可能支持」
+    Write-Host "   门槛：不适用 —— 没有技能目录可放，也就没有门槛可过。" -ForegroundColor Yellow
+    $GateResult = "不适用（没有技能目录，不假装支持）"
+} elseif ($Plan.Gate -eq 'pi-trust') {
     # pi 把 <bot 家目录>\.agents\skills 当「需要项目信任」的资源：cwd 不在 trust.json 里、
     # 会话又没有 UI 可问，就直接判不信任 —— 技能在盘上，但进不了会话（静默、无报错）。
     if ($SkipPiTrust) {
         Write-Host "   pi 信任登记：跳过（-SkipPiTrust）：技能只会躺在盘上，不会进会话。" -ForegroundColor Yellow
         Write-Host "   要用时自己在 $TrustPath 里加 `"$BotDir`": true，或起会话时带 pi -a" -ForegroundColor DarkGray
+        $GateResult = "跳过（-SkipPiTrust）：技能进不了会话"
     } elseif (-not (Test-Path (Join-Path $HOME ".pi"))) {
         Write-Host "   本机没有 $HOME\.pi（没装 pi），跳过。装好 pi 后再跑一次本脚本即可。" -ForegroundColor Yellow
+        $GateResult = "跳过（本机没装 pi）"
     } else {
         $entries = [ordered]@{}
         if (Test-Path $TrustPath) {
@@ -142,9 +241,11 @@ if ($AgentNameKey -eq "pi") {
 
         if ($entries.Contains($BotDir)) {
             Write-Host "   pi 信任：已有 $BotDir = $($entries[$BotDir])（未改）"
+            $GateResult = "trust.json 里已有这条（未改，实测过的加载路径）"
         } else {
             $entries[$BotDir] = $true
             Write-Host "   pi 信任：新增 $BotDir = true"
+            $GateResult = "已写进 trust.json（实测：不写就静默不加载）"
         }
 
         # Windows PowerShell 5.1 的 Set-Content -Encoding UTF8 会写 BOM，pi 读这份 JSON 会整份解析失败；
@@ -159,21 +260,45 @@ if ($AgentNameKey -eq "pi") {
         }
         Write-Host "   pi 信任：已写入并回读（$($back.PSObject.Properties.Name.Count) 条）" -ForegroundColor Green
     }
-} elseif ($AgentNameKey -eq "claude") {
-    Write-Host "   claude：不需要额外登记（实测：非交互 -p 会跳过信任弹窗，项目 .claude/skills 照常注入）" -ForegroundColor Green
-} elseif ($AgentSkillDirs.ContainsKey($AgentNameKey)) {
-    Write-Host "   $AgentNameKey：技能已放到 $($AgentSkillDirs[$AgentNameKey] -join ', ')；该 agent 的加载条件本包未实测" -ForegroundColor Yellow
+} elseif ($Plan.Gate -eq 'none') {
+    Write-Host "   门槛：不用登记。实测（Claude Code 2.1.332）：非交互 -p 也会注入项目级 .claude/skills，没有 pi 那道门。" -ForegroundColor Green
+    $GateResult = "无需登记（实测）"
 } else {
-    Write-Host "   $AgentNameKey 在 Orca 里没有技能目录（provider registry 无 skills 段）：技能装不进去。" -ForegroundColor Yellow
-    Write-Host "   对它只能用文本兑底：确保 SOUL.md 里有那句指针（见下面第 1 件），让它直接读 md。" -ForegroundColor DarkGray
+    Write-Host "   门槛：未核。本包不知道 $AgentName 有没有 pi 那种「项目信任」门。" -ForegroundColor Yellow
+    Write-Host "   所以「盘上有链接」不等于「会话里看得见」：若新会话列不出技能，先按 README「没装好怎么查」逐步排查，" -ForegroundColor DarkGray
+    Write-Host "   别急着断定装坏了 —— 也可能是门槛没登记，而本包还没有它的登记方法。" -ForegroundColor DarkGray
+    $GateResult = "未核（不知道有没有同类信任门，本包没有它的登记方法）"
 }
 
-Write-Host "   验证：新开会话让它「列出你能看到的全部 skill 名字」，名单里必须有 orca-map 与 dispatch-worker" -ForegroundColor DarkGray
+# ── 小结：这个 bot 到底做了什么、哪些有依据、哪些没有 ────────────────────────
+Write-Host "   ── 这次对你这个 bot 做了什么 ──────────────────────────" -ForegroundColor Cyan
+Write-Host "   agent       $AgentName$(if ($AgentGuessed) { '（猜的：bot.json 没写）' } else { '' })"
+if ($Targets.Count -gt 0) {
+    $dirText = ($Targets | ForEach-Object { "$($_.Rel)[$($_.Kind)]" }) -join '、'
+    Write-Host "   技能目录    $dirText"
+    Write-Host "   链接        $nLinked 条新建 / $nKept 条已存在 / $nCopied 条复制 / $nFailed 条失败"
+} else {
+    Write-Host "   技能目录    无（本包不建链接）" -ForegroundColor Yellow
+}
+Write-Host "   门槛        $GateResult"
 
+if ($Plan.Evidence -eq '实测') {
+    Write-Host "   证据等级    实测 —— $AgentName：$($Plan.Note)" -ForegroundColor Green
+    Write-Host "               验证：新开会话让它「列出你能看到的全部 skill 名字」，名单里必须有 orca-map 与 dispatch-worker" -ForegroundColor DarkGray
+} elseif ($Plan.Evidence -eq '未核') {
+    Write-Host "   证据等级    未核 —— 技能目录来自 Orca 源码（registry / 扫描根），本包没在装了 $AgentName 的机器上跑过。" -ForegroundColor Yellow
+    Write-Host "               依据细节：$($Plan.Note)" -ForegroundColor DarkGray
+    Write-Host "               所以「目录建好了」只保证盘上有链接，不保证它会读。要确认只有一条路：装上 $AgentName，新开会话列技能名单。" -ForegroundColor DarkGray
+} else {
+    Write-Host "   证据等级    无 —— Orca registry 的 globalSegments 与 workspaceSegments 都是 null，扫描根里也没有它。" -ForegroundColor Yellow
+    Write-Host "               本包不为它建链接：建了没人读，那叫假装支持。" -ForegroundColor DarkGray
+    Write-Host "               只能用文本兜底：让 SOUL.md 里那句指针（见下面第 1 件）替你把 bot 引到 md 上。" -ForegroundColor DarkGray
+}
 
 Write-Host ""
 Write-Host "装好了。剩下三件脚本不替你做：" -ForegroundColor Yellow
 Write-Host "  1) 在 $BotDir\SOUL.md 的「派活与交付」小节加一句："
 Write-Host "     结构与口径见 $DocsDir\orca-map.md（唯一事实来源）。派活清单见 skills/dispatch-worker。内容不确定时读 md，不要凭记忆。" -ForegroundColor DarkGray
+Write-Host "     （技能进不了会话的 agent 靠这一句：它读不到技能，但读得到 SOUL.md）" -ForegroundColor DarkGray
 Write-Host "  2) 跑一遍自测：$DocsDir\QUIZ.md 共 23 题，判据在 $mem\self-test-key.md（先答题再看）"
-Write-Host "  3) 确认技能真进了会话（第 5 步只是登记，生效要新开会话）：见 README「装好了吗」"
+Write-Host "  3) 确认技能真进了会话（第 5 步只负责「放对地方 + 登记门槛」，生效要新开会话）：见 README「装好了吗」第二步"

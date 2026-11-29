@@ -24,19 +24,32 @@
 
 ---
 
-## v4.1.0 · 2026-11-30 · 装完 ≠ 生效：把 pi 的项目信任门写进安装与验收
+## v4.1.0 · 2026-11-30 · 装完 ≠ 生效：把「技能进会话」的每一道门写进安装与验收（附 41 个 agent 的支持边界）
 
 **发现的问题**：判据全部正确、五个目标路径全在、内容与仓库逐字一致，但那个 bot **一句话验答反了**。查下去不是判据错，是技能从来没进过会话。
 
 - **根因**（pi 1.6.1）：pi 把 `<cwd>/.agents/skills` 当「需要项目信任」的资源。`resource-loader` 里 `projectAgentsSkillDirs = projectTrusted ? collectAncestorAgentsSkillDirs(cwd) : []`；而 `project-trust.js` 在 `defaultProjectTrust` 默认 `ask`、会话无 UI 时直接 `return false` → 整个技能目录静默丢弃，**不报错、不提示**。Orca 把 bot 技能链到 `<家目录>/.agents/skills`，而家目录不在 `~/.pi/agent/trust.json` 里，于是「装了、但没加载」。
 - **三组对照**（同一目录跑 `pi -p "列出 skill 名字"`）：不带 `-a` → 12 个、无这两个；带 `-a` → 有；往 `trust.json` 加一条 → 不带 `-a` 也有。
+- **第二个问题（同一轮发现的）**：上一版第 5/5 步**只认 pi** —— 技能只往 `.agents/skills` 建链接，别的 agent 该放哪、有没有门槛、有没有技能机制，全没交代。等于「默认所有 bot 都是 pi」。而 Orca 的 provider registry 里有 **41 个 agent id**。
 - **改了什么**：
-  1. `scripts/install.ps1` 新增第 5/5 步：把 bot 家目录写进 `~/.pi/agent/trust.json`（只对 `bot.json` 里 `agent` 为 `pi` 的 bot），写前备份、写完回读；用 .NET 写**无 BOM** 的 UTF-8（PS 5.1 的 `Set-Content -Encoding UTF8` 会加 BOM，pi 会整份解析失败）；新增 `-SkipPiTrust` 退出。
-  2. README「安装」：PowerShell 与手动两条路径都补第 5 步与原因；「装好了吗」新增**第二步：技能真的加载了吗**（判据是**列名单**，不是问是/否）；「一眼判」补一句区分「没加载」与「没读」；「没装好怎么查」加第 4 条。
-  3. README 体检 8 项第 2 项从「装完不断链」扩为「装完不断链、且真的生效」。
-  4. 完整版安装提示词第 5 步同步要求验证技能名单。
+  1. `scripts/install.ps1` 第 5/5 步改成**按 `bot.json` 的 `agent` 分派**。一张 41 项的表（`$Plans`）给出每个 agent 的技能目录、门槛、证据等级；按表建 per-skill junction（建不了链接就复制，并提示「不会随源头更新」）；已知门槛顺手登记 —— **目前只有 pi 有一道**：把 bot 家目录写进 `~/.pi/agent/trust.json`，写前备份、写完回读，用 .NET 写**无 BOM** 的 UTF-8（PS 5.1 的 `Set-Content -Encoding UTF8` 会加 BOM，pi 会整份解析失败），`-SkipPiTrust` 可跳过。
+  2. 第 5/5 步**每次都打印「这次做了什么 + 哪部分是实测、哪部分未核」**，不再只在日志里塞一句。新增 `-GlobalSkills`：4 个 agent 在 Orca 里**只有用户级目录**（`zcode` → `~/.zcode/skills`、`antigravity` → `~/.gemini/config/skills`、`muse` → `~/.config/muse/skills`、`omp` → `~/.omp/agent/skills`），默认**不写**（写了会影响本机所有同名项目），要写才加开关。
+  3. 21 个「registry 两级都是 `null`、扫描根里也没有」的 agent **不建链接**，直接说「技能装不进去，只能靠 SOUL 指针读 md」。建了没人读，那就是假装支持。
+  4. README 新增**「支持矩阵」**一节：41 行逐 agent 列 目录 / 需要的动作 / 证据等级 / 兜底；并写明依据**只有两处源码**（registry 的 `globalSegments`/`workspaceSegments`、`skill-native-discovery` 的 `home-*` 扫描根）加一条能跑的数数命令（数出来 41）。
+  5. README 同步改：「安装」第 5 步、「装好了吗」第二步（原「pi 必做」→「每个 bot 都要做」，并**按 agent 分岔**）、「没装好怎么查」第 4 条、「关键数字」新增两行、完整版安装提示词第 5 步。
+  6. README 体检 8 项第 2 项从「装完不断链」扩为「装完不断链、且**真的生效**」；第 3 条（agent 分岔）要求先看那个 bot 的 `agent` 属于哪一档证据等级，「未核」的不能当通过/不通过判。
+  6. 手动安装那段第 5 步拆成 5a 建链接 / 5b 登记门槛，给出 `mklink /J` 的具体命令。
+  7. 顺手修一处旧错：60 秒路线里「确认技能已加载」原写「装好了吗」**第一步**，实际是**第二步**。
+- **一个实测发现，推翻了「registry 就是全部」的直觉**：`pi` 在 registry 里 `globalSegments` 与 `workspaceSegments` **都是 `null`**，照 registry 读会得出「pi 没有技能目录」——而真相是 pi 读 `.agents/skills`（扫描根的 `home-agents` 那条），只是把那里当「需要项目信任」的资源。**只看 registry 会得出相反结论。** 所以表里的目录有两个来源，缺一个就会错。
+- **证据形式**（只有这两个算「实测」，其余都不是）：
+  - `pi` 1.6.1：同一目录三组对照跑 `pi -p "列出你能看到的全部 skill 名字"` —— 不带 `-a` 12 个且无这两个技能；带 `-a` 有；`~/.pi/agent/trust.json` 加一条后不带 `-a` 也有。源码对照：`chunk-ORY5MLDF.js` 的 `projectAgentsSkillDirs = projectTrusted ? ... : []`，以及 `dist/core/project-trust.js` 里 `if (!options.projectTrustContext.hasUI) return false;`。
+  - `claude`（Claude Code 2.1.332）：探针目录 `%TEMP%\claudeprobe` 下建 `.claude/skills/lens-probe`，非交互 `-p` 跑完后**会话记录 jsonl 的 system prompt 里就有** `- lens-probe: Use when someone asks whether project skills load in this directory.`；该目录**从未**出现在 `~/.claude.json` 的 `projects` 里（即没点过信任弹窗）。所以 claude **没有**这道门。⚠️ 这类问题**别去问模型**（这个后端的模型会拒答），直接看 jsonl。
+  - 安装脚本自身：临时 bot 家目录实跑 7 组（`pi` / `pi` 再跑一次 / `pi -SkipPiTrust` / `claude` / `cursor` / `goose` / `zcode` 与 `-GlobalSkills`）；`trust.json` 条数 14 → 15 → 15（幂等），`-SkipPiTrust` 不动它。
 - **一个新坑写进判据**：问模型「你有 X 这个 skill 吗」不可靠——同一个 bot 回 `NO`、另一个回空，改问「列出全部 skill 名字」两个都列得出来。判据一律用列名单。
-- **未核**：claude / codex 等其他 agent 有没有同类信任门，本包没验（所以脚本只对 pi 动手，措辞也写明「未核」）。
+- **没实测的 39 个 agent（18 个「未核」+ 21 个「无目录」），逐个都说清为什么**：
+  - **18 个「有目录但没跑过」**：`codex` / `cursor` / `droid` / `continue` / `trae` / `grok` / `aug` / `muse` / `zcode` / `codebuddy` / `kiro` / `antigravity` / `openclaude` / `opencode` / `copilot` / `omp` / `prime-agent` / `qoder`。目录来自 Orca 源码，但**本机没装这些 agent**（只装了 pi / claude / opencode），做不了「新开会话列技能名单」这唯一有效的实测；也**不知道它们有没有 pi 那种项目信任门**，所以只建目录，不写「已生效」。
+  - **21 个「连目录都没有」**：`autohand` / `goose` / `crush` / `command-code` / `mistral-vibe` / `qwen-code` / `rovo` / `openclaw` / `devin` / `amp` / `kilo` / `cline` / `kimi` / `opencode2` / `mimo-code` / `qoder-cn` / `codebuff` / `freebuff` / `ante` / `jcode` / `dsh`。registry 与扫描根里都没有它们的技能目录，本包不替它们建链接。注意这只说明**本包没有依据**，不等于断言它们一定没有技能机制。`opencode` 另有一条弱证据：本机 opencode 1.19.6 的 `--help` 里没有 `skills` 子命令。
+- **版本仍是 4.1.0**：装法与用法没变（还是四样、还是那五个路径），变的是「第 5 步覆盖几个 agent」和文档的诚实度，属同一轮修订，不另起一节。
 
 ---
 

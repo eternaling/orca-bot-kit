@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | 先搞懂 Orca 的结构 | `docs/orca-map.md`（**唯一事实来源**） | 每条都带 CLI 原文，或一条能跑的命令 |
 | 装到一个 bot 身上 | 本文「安装」 | 五个目标路径真的存在，不是它说装好了 |
-| 确认技能已加载 | 本文「装好了吗」第一步 | 新会话「列出全部 skill 名字」里有 `orca-map` 与 `dispatch-worker`（盘上有 ≠ 生效） |
+| 确认技能已加载 | 本文「装好了吗」第二步 | 新会话「列出全部 skill 名字」里有 `orca-map` 与 `dispatch-worker`（盘上有 ≠ 生效） |
 | 确认装好了 | 本文「装好了吗？一句话验」 | 一句话答对 + 引出原文片段 |
 | 确认自己学会了 | `docs/QUIZ.md` 的 23 题，判据在 `templates/self-test-key.md` | 每题有一处可核对的依据 |
 | 改这个包 / 发版 | 本文「维护」+「版本与迭代」 | `./scripts/check.sh` 与 `./scripts/drift.sh` |
@@ -29,7 +29,9 @@
 | 包版本 | `4.1.0` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
 | 判据核对基准 / 对账版本 | Orca `1.4.282` | `docs/README.md`、`scripts/build-html.js` 页头、`orca-baseline.txt`；`orca --version` 现查同值 |
 | docs 几份 | **五份** | `scripts/install.ps1` 第 1/4 步的拷贝清单 |
-| 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | 同上，1/4–4/4 共四步；此外第 5/5 步只替 pi 登记项目信任，不拷内容（v4.1.0） |
+| 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | 同上，1/4–4/4 共四步；第 5/5 步只按 agent 建链接 + 登记门槛，不拷内容（v4.1.0） |
+| Orca registry 里的 agent 几个 | **41 个** | `skill-install-providers-*.js` 的 `Object.freeze([...])`；下面「支持矩阵」逐行列出，`install.ps1` 的 `$Plans` 是同一张表 |
+| 其中本包实测了几种加载路径 | **2 个**（`pi`、`claude`）；18 个「未核」、21 个「无目录」 | 2+18+21=41。「实测」= 真机跑过对照实验，其余只有 Orca 源码依据 |
 | 自测几题 | **23 题**（编号 1–23 连续） | `docs/QUIZ.md` 标题「23 问」与正文「**共 23 题**」 |
 | `send --type` 几种 | **八种** | CLI 原文 `Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question.` |
 | Dispatch `state` 几态 | **至少五态**：`ready` / `succeeded` / `failed` / `stopped` / `abandoned` | md「三条岔路」实测（官方未公布完整枚举，以实测为准；**与 Task 六态不是一套**） |
@@ -67,11 +69,16 @@
 .\scripts\install.ps1 -BotName "my-bot"
 ```
 
-脚本最后一步（5/5）会把这个 bot 的家目录写进 `<home>\.pi\agent\trust.json`——**不写这一条，技能会躺在盘上却不进会话**（原因见下）。不想要它动这个文件就加 `-SkipPiTrust`，代价是自己管：要么手动加那条，要么每次起会话带 `pi -a`。
+脚本最后一步（5/5）**按 `bot.json` 里的 `agent` 分派**，做两件事：把技能放到**那个 agent 会读的目录**（per-skill junction，建不了链接就复制并提示），以及**登记已知的门槛**——目前只有 pi 有一道：把这个 bot 的家目录写进 `<home>\.pi\agent\trust.json`，**不写这一条，技能会躺在盘上却不进会话**（原因见下）。
 
-**为什么 pi 需要这一步**：pi 把 `<cwd>/.agents/skills` 当作「需要项目信任」的资源。bot 的家目录不在 trust 里、会话又没有 UI 可以问，`defaultProjectTrust` 的默认值 `ask` 就直接落到 `false`，技能被静默丢弃（不报错、不提示）。换行成「装好了但一点用没有」的坑就出在这里。
+- 不想让它动 trust.json：加 `-SkipPiTrust`（代价是自己管：要么手动加那条，要么起会话带 `pi -a`）。
+- 有 4 个 agent 在 Orca 里**只有用户级技能目录**（`zcode` / `antigravity` / `muse` / `omp`）：脚本默认不写用户级目录（那会影响本机所有项目），要写就加 `-GlobalSkills`。
 
-> 只在 **pi** 上实测过（pi 1.6.1）。claude / codex 等其他 agent 有没有同类门槛，**本包没核**——脚本也只对 `bot.json` 里 `agent` 为 `pi` 的 bot 做这一步。
+它每次都会打印「这次做了什么 + 哪部分是实测、哪部分未核」，别只看退出码。逐 agent 的目录、动作、证据等级见下面「支持矩阵」。
+
+**为什么 pi 需要这道门**：pi 把 `<cwd>/.agents/skills` 当作「需要项目信任」的资源。bot 的家目录不在 trust 里、会话又没有 UI 可以问，`defaultProjectTrust` 的默认值 `ask` 就直接落到 `false`，技能被静默丢弃（不报错、不提示）。换行成「装好了但一点用没有」的坑就出在这里。
+
+> **只有 `pi` 和 `claude` 是实测的**：pi 1.6.1（三组对照：不带 `-a` / 带 `-a` / 往 `trust.json` 加一条）与 Claude Code 2.1.332（非交互 `-p` 下项目级 `.claude/skills` 照常注入，没有同类门）。其余 39 个 agent 本包**没在装了它的机器上跑过**，标「未核」或「无目录」——**别把「脚本给它建了目录」读成「它真的会读」**。
 
 **手动（任意平台）**
 
@@ -92,11 +99,18 @@ cp templates/self-test-key.md "$BOT/memory/"
 # 4) 判分标准总口径（skills/dispatch-worker 里「总口径见 standards/grading.md」指它）
 cp standards/grading.md "$BOT/standards/"
 
-# 5) 让 pi 真的加载这两个技能（install.ps1 会替你做，手动装必须自己加）
-#    pi 把 <bot 家目录>/.agents/skills 当「需要项目信任」的资源；不在 trust 里就不加载，且不报错。
-#    ~/.pi/agent/trust.json 里加一条（路径用双反斜杠；已有条目不要删）：
-#      "C:\\Users\\<你>\\.orca\\bots\\<你的 bot 目录>": true
-#    不想改 trust.json 就每次起会话带 pi -a。核验方式见下面「装好了吗」第二步。
+# 5) 让技能真的进会话（install.ps1 按 bot 的 agent 自动做；手动装要自己来）
+#    5a) 建链接：把 skills/<name> 链到「你的 agent 会读的目录」（逐 agent 路径见下面「支持矩阵」）。
+#        pi 读 .agents/skills，claude 读 .claude/skills，其余照表来。
+#        Windows 用 junction（别用 copy：复制不随源头更新）：
+#          cmd /c mklink /J "$BOT\.agents\skills\orca-map"        "$BOT\skills\orca-map"
+#          cmd /c mklink /J "$BOT\.agents\skills\dispatch-worker" "$BOT\skills\dispatch-worker"
+#    5b) 登记门槛 —— 只有 pi 有这道门：它把 <bot 家目录>/.agents/skills 当「需要项目信任」的资源，
+#        不在 trust 里就不加载，且不报错。~/.pi/agent/trust.json 里加一条
+#        （路径用双反斜杠；已有条目不要删）：
+#          "C:\\Users\\<你>\\.orca\\bots\\<你的 bot 目录>": true
+#        不想改 trust.json 就每次起会话带 pi -a。claude 不需要登记。
+#    核验方式见下面「装好了吗」第二步。
 ```
 
 **第 5 步别漏。** 前四样决定「盘上有没有」，第 5 步决定「会话里看不看得见」——两件事会分家，这也是 v4.1.0 修的主要问题。
@@ -111,6 +125,86 @@ cp standards/grading.md "$BOT/standards/"
 
    ⚠️ **SOUL.md 属于 bot 的 owner，bot 自己不该擅改。** 你是 bot 就先把这句拿给主人看、征得同意；你是人就自己加。没加也不影响其他三样能用，只是长期易漂。
 
+### 支持矩阵：每个 agent 的技能装到哪（Orca registry 全 41 个）
+
+`install.ps1` 第 5/5 步不是只认 pi。它读 `bot.json` 的 `agent`，把技能放到**那个 agent 会读的目录**，顺手登记门槛（目前只有 pi 有一道），并且每次都打印**哪部分是实测、哪部分未核**。
+
+三个证据等级，下表逐行标了：
+
+- **实测** —— 本包在真机跑过对照实验。目前只有 `pi` 与 `claude`。
+- **未核** —— 技能目录来自 Orca 自己的源码，但本包**没在装了那个 agent 的机器上跑过**；也不知道它有没有 pi 那种「项目信任门」。脚本照样建链接，但「建好了」只保证盘上有，**不保证它会读**。
+- **无目录** —— Orca 的 registry 两级都是 `null`、扫描根里也没有它。本包**不建链接**：建了没人读，那叫假装支持；只能靠 `SOUL.md` 指针让它去读 md。
+
+| agent | 技能目录（相对 bot 家目录；`~/` 开头是用户级） | 需要的动作 | 证据等级 | 兜底 |
+|---|---|---|---|---|
+| `pi` | `.agents/skills`（项目级） | 建链接 + 往 `~/.pi/agent/trust.json` 登记 bot 家目录 | **实测** | 不需要 |
+| `claude` | `.claude/skills`（项目级） | 建链接 | **实测** | 不需要 |
+| `codex` | `.codex/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `cursor` | `.cursor/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `droid` | `.factory/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `continue` | `.continue/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `trae` | `.trae/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `grok` | `.grok/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `aug` | `.augment/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `muse` | `~/.config/muse/skills`（用户级，要 `-GlobalSkills`） | 加 `-GlobalSkills` 才写 | **未核** | 看不到就按「没装好怎么查」 |
+| `zcode` | `~/.zcode/skills`（用户级，要 `-GlobalSkills`） | 加 `-GlobalSkills` 才写 | **未核** | 看不到就按「没装好怎么查」 |
+| `codebuddy` | `.codebuddy/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `kiro` | `.kiro/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `antigravity` | `~/.gemini/config/skills`（用户级，要 `-GlobalSkills`） | 加 `-GlobalSkills` 才写 | **未核** | 看不到就按「没装好怎么查」 |
+| `openclaude` | `.openclaude/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `opencode` | `.opencode/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `copilot` | `.github/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `omp` | `~/.omp/agent/skills`（用户级，要 `-GlobalSkills`） | 加 `-GlobalSkills` 才写 | **未核** | 看不到就按「没装好怎么查」 |
+| `prime-agent` | `.prime/agent/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `qoder` | `.qoder/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
+| `autohand` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `goose` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `crush` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `command-code` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `mistral-vibe` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `qwen-code` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `rovo` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `openclaw` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `devin` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `amp` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `kilo` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `cline` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `kimi` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `opencode2` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `mimo-code` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `qoder-cn` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `codebuff` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `freebuff` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `ante` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `jcode` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+| `dsh` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+
+**这张表的依据只有两处，都能当场复核**（`<Orca>` = Orca 安装目录）：
+
+1. **provider registry** —— `<Orca>\resources\app.asar.unpacked\out\main\chunks\skill-install-providers-*.js`。它是一个 `Object.freeze([{id, displayName, globalSegments, workspaceSegments, homeEnv?}])` 数组：`globalSegments` 是用户级目录、`workspaceSegments` 是项目级目录、`null` 表示该 agent 在 Orca 里没有那一级目录。`homeEnv` 说明这个 agent 的用户级家目录会被哪个环境变量改掉（`claude` → `CLAUDE_CONFIG_DIR`、`grok` → `GROK_HOME`、`kiro` → `KIRO_HOME`、`openclaude` → `OPENCLAUDE_CONFIG_DIR`）。
+2. **技能扫描根** —— 同目录 `skill-native-discovery-*.js` 里的 `home-codex` / `home-agents` / `home-opencode` / `home-pi` / `home-omp` / `home-qoder` / `home-prime-agent` / `home-muse` / `home-copilot` / `home-gemini` / `home-antigravity-cli`，以及仓库级 `.codex` / `.cursor` / `.github` / `.qoder` / `.opencode` / `.prime/agent` 几条。
+
+⚠️ **第 2 处只证明「Orca 会去这里扫」，不证明「那个 agent 会读这里」。** 例：Orca 会扫 `~/.config/opencode/skills`，但本机 opencode 1.19.6 的 `--help` 里根本没有 `skills` 子命令——所以 `opencode` 只能是「未核」，不能写成「支持」。
+
+数一遍（把 registry 的 id 全列出来，与本表对一行）：
+
+```
+grep -o 'id:`[a-z0-9-]*`' "<Orca>\resources\app.asar.unpacked\out\main\chunks\skill-install-providers-*.js" | wc -l
+# 41
+```
+
+**这张表与 `scripts/install.ps1` 里的 `$Plans` 是同一张表**（脚本读不了 README，只能各存一份）。改任何一个 agent 的目录必须两处一起改，否则脚本会把你往错的地方装。
+
+**几处容易看错的**：
+
+- `trae` 两级不同名：项目级 `.trae/skills`、用户级 `.trae-cn/skills`。
+- `cursor` 的 registry 只给了用户级 `.cursor/skills`；表里那个项目级 `.cursor/skills` 来自扫描根，所以标「未核」。
+- `antigravity` 的 registry 只给 `~/.gemini/config/skills`，而扫描根另扫 `~/.gemini/skills` 与 `~/.gemini/antigravity-cli/skills`——三处哪一处是它真读的，本包没核。
+- `pi` 在 registry 里两级都是 `null`，看起来像「没有技能机制」——其实它读 `.agents/skills`（扫描根的 `home-agents` 那条），只是把那里当「需要项目信任」的资源。**只看 registry 会得出相反结论**，这是本包实测出来的。
+- 21 个「无目录」的 agent 里可能有几个实际上支持技能（只是 Orca 没登记、本包也没验）。表里写「无目录」是在说**本包没有依据**，不是断言它一定没有技能机制。
+
+**所以「每种 agent 都支持」在技术上做不到，能做到的是三层**：①有目录的 20 个（2 实测 + 18 未核）把技能放对地方；②知道门槛的先登记（目前只有 pi 知道）；③没有目录的 21 个老实说装不进去、只给 `SOUL.md` 指针。要把「未核」变成「实测」只有一条路：在一台装了该 agent 的机器上，新开会话让它「列出你能看到的全部 skill 名字」，看名单里有没有 `orca-map` 与 `dispatch-worker`。
+
 ---
 
 ## 装好了吗？一句话验（推荐）
@@ -123,7 +217,7 @@ cp standards/grading.md "$BOT/standards/"
 
 （说「大概率」是因为各家 harness 的加载时机不完全一样。**确认办法很简单**：当前会话答不对、新开会话答对了，那就是加载时机问题，不是没装好。）
 
-### 第二步（pi 必做）：技能真的加载了吗
+### 第二步（每个 bot 都要做）：技能真的加载了吗
 
 一句话验验的是「它学没学会」，这一步验的是「技能到底进没进会话」。**两件事会分家**：文件躺在盘上，会话里却一个都看不见，而且**不报错**。
 
@@ -137,11 +231,13 @@ cp standards/grading.md "$BOT/standards/"
 
 **别改问「你有 X 这个 skill 吗」。** 实测模型会答错：同一个 bot 问是/否回 `NO`，改问「列出名字」就清清楚楚列了出来；另一个直接回空。判据只能看**名单**。
 
-名单里没有，就是 pi 的**项目信任门**（pi 1.6.1）：`<bot 家目录>/.agents/skills` 属于「需要项目信任」的资源，而 bot 家目录不在 `~/.pi/agent/trust.json` 里、会话又没有 UI 可问，`defaultProjectTrust` 的默认 `ask` 就落到 `false`，整目录静默丢弃。
+名单里没有，**先看 `bot.json` 的 `agent` 是哪一个**——门槛因 agent 而异：
 
-- **对照试验**（判它是这道门，不是没装）：`cd <bot 家目录> && pi -a -p "列出 skill 名字"` —— 带 `-a` 有、不带没有，就是它。
-- **修**：`install.ps1` 第 5/5 步已替你写进 `trust.json`（`-SkipPiTrust` 可跳过）；手动装的人自己加一条 `"<bot 家目录>": true`（收尾备份一份），或每次起会话带 `pi -a`。
-- 只对 **pi** 实测过；别的 agent 有没有同类门槛本包未核。
+- **`pi`**：这是它的**项目信任门**（pi 1.6.1）。`<bot 家目录>/.agents/skills` 属于「需要项目信任」的资源，而 bot 家目录不在 `~/.pi/agent/trust.json` 里、会话又没有 UI 可问，`defaultProjectTrust` 的默认 `ask` 就落到 `false`，整目录静默丢弃。
+  - **对照试验**（判它是这道门，不是没装）：`cd <bot 家目录> && pi -a -p "列出 skill 名字"` —— 带 `-a` 有、不带没有，就是它。
+  - **修**：`install.ps1` 第 5/5 步已替你写进 `trust.json`（`-SkipPiTrust` 可跳过）；手动装的人自己加一条 `"<bot 家目录>": true`（收尾备份一份），或每次起会话带 `pi -a`。
+- **`claude`**：实测没有这类门（非交互 `-p` 也注入项目级 `.claude/skills`）。名单里没有就是别的原因：目录不对、或者会话在装之前就开了。
+- **其余 39 个 agent**（18 个「未核」+ 21 个「无目录」）：本包都没实测，也不知道它们有没有同类门槛。名单里没有时别断定装坏了，按「支持矩阵」核路径、再按下面「没装好怎么查」逐步排。
 
 ### 验证口令
 
@@ -177,7 +273,7 @@ cp standards/grading.md "$BOT/standards/"
 1. **新开一个会话再发一次**——最常见的原因是当前会话在装之前就开了
 2. 还不对，`ls` 那五个目标路径是否真的存在（`~/.orca/docs/orca-map/` 五份、`skills/orca-map` + `skills/dispatch-worker`、`memory/self-test-key.md`、`standards/grading.md`）
 3. 名单里有、还是答不对：确认你在跟**装的那一个 bot** 说话（`orca bot list` 看名字），技能确实在 `<它的家目录>/skills/` 下
-4. 名单里根本没有这两个技能：回到上面「第二步」查 pi 的项目信任门（`trust.json` 没登记就是静默不加载）
+4. 名单里根本没有这两个技能：回到上面「第二步」按 `agent` 查——是 `pi` 就看 `trust.json` 有没有登记（没登记就是静默不加载）；是别的 agent 就查「支持矩阵」里它的目录在不在、证据等级是不是「未核」
 
 **为什么用这一问**：`--item` 与 `--on` 表面上毫无关系（一个挂台账、一个选 server），**凭常识答的人会说「能」**。只有真读过文档的才知道它们互斥，且变通是 `item link` 而不是 `item comment`。它本质上是 23 题的一个最小子集，但更省事。
 
@@ -252,8 +348,11 @@ cp standards/grading.md "$BOT/standards/"
      会静默过期的副本（v1.11.0 的决定）
 5) 装完先验证真的到位，把输出贴给我：`ls` 五个目标路径是否都在；**再**在新会话里让它
    「列出你能看到的全部 skill 名字」，名单里要有 orca-map 与 dispatch-worker。
-   没有就是没加载（pi 把 <家目录>/.agents/skills 当需要项目信任的资源，不登记就静默不加载）：
-   在 <home>/.pi/agent/trust.json 里加一条 `"<bot 家目录>": true`（先备份），或起会话带 pi -a。
+   第 5/5 步按 bot.json 的 agent 分派（目录见 README「支持矩阵」），把它打印的那段「这次做了什么」
+   一起贴给我——上面写着哪部分是实测、哪部分是未核。
+   名单里没有先分清是哪种 agent：pi 是项目信任门（<家目录>/.agents/skills 不登记就静默不加载，
+   修法：<home>/.pi/agent/trust.json 加一条 `"<bot 家目录>": true`，先备份；或起会话带 pi -a）；
+   claude 实测没有这道门；其余 agent 未核，**别猜**，如实报给我。
 6) 自测：只读 docs/QUIZ.md 的 23 题（这个文件里只有题目，没有答案），把答案写到
    `<你的家目录>/memory/self-test-answers-YYYYMMDD.md` 留痕（无留痕视为未自测）。
    这一轮**不要读判据**——仓库里的 templates/self-test-key.md 与装完之后的
@@ -370,7 +469,7 @@ orca-bot-kit/
 | # | 查什么 | 判据 | 抓到过什么 |
 |---|---|---|---|
 | 1 | 自检绿 | `./scripts/check.sh`（6/6）与 `./scripts/drift.sh; echo exit=$?`（`0`） | `drift.sh` 抓到 `send --type` 九→八（`heartbeat` 被 Orca 移除） |
-| 2 | 装完不断链、且**真的生效** | ①列出每个「去读 X」的引用，确认**装完后的路径**真的存在；②新会话「列出全部 skill 名字」里要有 `orca-map` 与 `dispatch-worker`（装到盘上 ≠ 进会话） | `docs/orca-map.html`、`standards/grading.md` 根本没被安装脚本拷贝；以及四条路径全在、会话里一个都看不到（pi 项目信任门，v4.1.0 修） |
+| 2 | 装完不断链、且**真的生效** | ①列出每个「去读 X」的引用，确认**装完后的路径**真的存在；②新会话「列出全部 skill 名字」里要有 `orca-map` 与 `dispatch-worker`（装到盘上 ≠ 进会话）；③先看这个 bot 的 `agent` 属于哪一档：`pi`/`claude` 是**实测**，其余按「支持矩阵」的「未核」/「无目录」处理——**「未核」不能当通过，也不能当不通过** | `docs/orca-map.html`、`standards/grading.md` 根本没被安装脚本拷贝；以及四条路径全在、会话里一个都看不到（pi 项目信任门，v4.1.0 修） |
 | 3 | **生成物渲染对**（不是只比字节） | 抽 2–3 行最复杂的表格，看 html 里有没有多列 / 断码段 / 裸 `<agent>` | `build-html.js` 不认转义 `\|` → 两行塌成三列、`<agent>` 被当标签吞掉，而 `check.sh` 一直绿 |
 | 4 | 手绘图与 md 一致 | grep 关键枚举（如 `九种` / `heartbeat`）与写死的数字 | `orca-panorama.html` 还写着「共九种」并列 `heartbeat`；`check.sh` 按设计不验它内容 |
 | 5 | 无写死瞬时值 | grep `[0-9]+ ?个 (bot\|automation)` 之类；瞬时值一律现查 | 页头「Bot 5 / Repo 9 / automation 0」，现查是 6 / 10 / 6 |
