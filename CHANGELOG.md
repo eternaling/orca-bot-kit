@@ -66,17 +66,22 @@ MINOR：**新增判据**（装法与用法不变）。起因是一次真实失�
 `under bot` 与 `parent: folder:…` 两行一起消失。源码侧 `removeWorktreeLineage` 同时删
 `worktreeLineageById` 与 `workspaceLineageByChildKey`，folder 血缘一并清掉。
 
-### 一条待复核（本次没核死的）
+### 一条更正：我先前核错了（本版未发布，合并进同一节）
 
-旧文第 76 行说「`orca worktree create … --no-parent` **不会**脱开 folder lineage」。
-本次在 1.4.282 上用 CLI 做了两组对照（bot 家目录 cwd、我自己的工区 cwd）：**加** `--no-parent` 时
-`parentWorktreeId` 与 `workspaceLineage` 都是 `null`；**同一 cwd 不加**则分别写成 `folder:49c56bbf-…` 与 `worktree:…orca-bot-kit-lineage`。
-即那句话在 **CLI + cwd 推断**这条路径上**没有复现**。原措辞保留不动，只在新条目里标「未核待复核」——
-不排除原测走的是终端 env 里**显式** folder 上下文那条路，那条本次没测。
+我先前的结论是「`create --no-parent` 在 CLI + cwd 推断路径上未复现旧文第 76 行」，并把它标了「未核待复核」。**这是我核错了，第 76 行是对的**，两处原因：
+
+1. **`create` 回执里的 `workspaceLineage` 不可靠**：实测同一个工区，回执里是 `null`，`orca worktree show --json` 里却是 `folder:49c56bbf-…`。
+2. **`orca worktree list` 根本不返回 `workspaceLineage` 字段**（记录里没这个 key），用它判血缘一律看不到。
+
+用 `show --json` 重核，并把调用方上下文换成真实情形（在 bot 家目录的**终端里**发起，我也是这么造的）：`create --no-parent` 建完**仍带** `workspaceLineage.parentWorkspaceKey=folder:49c56bbf-…`（`capture={source:"orchestration-context",confidence:"explicit"}`），ps 照旧 `· under bot local bot`。先前的「未复现」只覆盖了「普通 shell、仅 cwd 推断」那种上下文。
+
+**因此新增一条实测坑（本次最值钱的一条）**：判血缘别用 `orca worktree list`，它不返回 `workspaceLineage`，`--no-parent` 与否都显示不出来，会导出「已脱开」的假结论；要用 `orca worktree show --json`。
+
+另按 owner 纠正：`under bot <名>`（表头 owner）与 `under <父>`（`lineageLines()` 的独立一行）是**两个不同标签**，不能说成「那行从 A 变成 B」——改挂后前者消失、后者出现。
 
 ### 同步范围
 
-`docs/orca-map.md`（第 77–82 行新增 6 条）、`skills/dispatch-worker/SKILL.md`（场地那项补一句，仍只做索引）、
+`docs/orca-map.md`（第 77–83 行新增 7 条）、`skills/dispatch-worker/SKILL.md`（场地那项补一句，仍只做索引）、
 `README.md`（包版本 4.0.1 → 4.2.0，两处）、`VERSION`、`docs/orca-map.html`（生成物）。`scripts/check.sh` 未动。
 
 ## v4.0.1 · 2026-11-29 · 改版本号规则：判据被推翻不再算 MAJOR
