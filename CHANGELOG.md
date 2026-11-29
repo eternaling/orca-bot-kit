@@ -17,10 +17,95 @@
 3. 改 `VERSION`
 4. `git commit` → `git tag vX.Y.Z` → `git push origin master --tags`
 
-**事实基准会过期**：文档里的判据是照 **Orca 1.4.278** 的 `agent-context` schema 核出来的。Orca 升级后，
+**事实基准会过期**：文档里的判据是照 **Orca 1.4.281** 的 `agent-context` schema 核出来的。Orca 升级后，
 涉及 CLI 行为的判据要重新核一遍再决定升哪一位——升级本身不算版本变更，判据变了才算。
 
 ---
+
+## v3.0.0 · 2026-11-29 · 修 --type 八种、安装断链、基准版本口径
+
+三个都在「照旧版做会真做错事」那一侧，所以按本节规则升 **MAJOR**（不是措辞微调）。
+
+### 1) `send --type` 从九种变八种：`heartbeat` 被 Orca 移除
+
+两条独立原文（实测 Orca **1.4.281**，两处都只有 8 个值）：
+
+- `orca orchestration send --help` 的 notes：`Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question.`
+- `orca agent-context --json` 里 `send` 的 notes：同样这一串
+
+旧文档写「九种」并把 `heartbeat` 列进类型表。**照旧版做不是「少用一个功能」，是用了一个不存在的取值**——
+所以是 MAJOR，不是 PATCH。
+
+同一份 help 里还有一条原文，用来判断「哪种不能发群组」：
+`worker_done is an exact-Dispatch signal and cannot target groups; omit --to to use the Dispatch's Run mailbox.`
+→ 不能发群组的只有 **`worker_done` 一种**（旧文写「`worker_done` 和 `heartbeat` 两种」）。
+
+**`heartbeat` 这个词只作为历史留在本文件里。** 它现在只在 `inbox --wait` 的说明里以 `_heartbeat` 出现——
+那是 JSON keepalive 行的**废弃别名**，与 `--type` 无关；别把它读成「`--type` 还有这个值」。
+
+改动落点：`docs/orca-map.md`（口径 8、命令面标题与原文、类型表删一行、坑两条→一条）、
+`docs/QUIZ.md` 第 22 题（「哪两种」→「哪一种」，题目仍不含答案）、`templates/self-test-key.md`（答案与示例文案）、
+`standards/grading.md` 的「枚举值」示例（再由 `scripts/apply-grading.py` 同步进三处标记块，标记块未手改）、
+`README.md`、`ROADMAP.md`、`scripts/drift-checks.txt`（该条标签改成「send 八种 type（heartbeat 已从 --type 移除；八值清单即判据）」，
+标签写清这条原文保证什么结论），最后 `node scripts/build-html.js` 重生成 HTML。
+
+### 2) 安装断链补上（真正断的是两条）
+
+- **`docs/orca-map.html` 没被拷**：`AGENTS.md`（安装流程第 2 步就要读它）把「想在网上或浏览器里看完整内容」指向这个文件。
+  → `scripts/install.ps1` 与 README「手动（任意平台）」清单都补上，docs 从四份变五份。
+- **`standards/grading.md` 没被拷**：`skills/dispatch-worker` 写着「总口径见 `standards/grading.md`」，装完就是死链。
+  → 装到 `<BotDir>\standards\grading.md`（`install.ps1` 新增第 4 步），技能里那句同时写明仓库路径与装完后的路径。
+
+**没做的事：安装清单仍刻意不含 `docs/README.md`。** 它被列为第三条断链，但全仓库 `grep` 没有任何文件把它当
+「装完之后要读」的路径；反而 `README.md` 与 `skills/orca-map` 都明写「不另存目录索引，避免多一份会过期的副本」，
+本文件 v1.11.0 也记了理由（拷过去就成一份 `check.sh` 从不校验、会静默过期的副本）。装回去等于精确重现那个现场，
+所以保持不装，只在 `docs/README.md` 顶部把「这是故意的」写清，免得下一个人又去「修」。
+
+顺带修了两处数量词/项号：README「那四个路径」→ 五个（新增 `standards/grading.md`）、
+README 里「`check.sh` 第 5 项会重新生成 `orca-map.html`」→ **第 4 项**（生成物确实是第 4 项）。
+
+还揪出并修了安装器的**第三条断链（原清单里没有）**：`scripts/install.ps1` 是 UTF-8 **无 BOM** + 中文，
+Windows PowerShell 5.1 会把它当 ANSI 读，字符串终止符被拐跑，脚本**在第一个字符就解析失败**——
+`powershell -File scripts/install.ps1` 直接报 4 条语法错，一个文件也拷不进去。
+即 README 写的 `.\scripts\install.ps1 -BotName "my-bot"` 这条主路径当时是坏的（**跟本次改动无关，一直如此**）。
+修法：文件加 UTF-8 BOM（`*.ps1` 在 `.gitattributes` 里是 CRLF，BOM 不受影响）。
+验证：`[Parser]::ParseFile` 从 4 errors → **0 errors**；无参数跑一次能正常列出 bot 目录并按设计 exit 1。
+
+### 3) 基准版本：两个概念分开写，不再混用
+
+以前「事实基准 1.4.278」「`orca-baseline.txt` 1.4.279」「本机 1.4.281」三个数字并存且无一处解释，
+`drift.sh` 每次都因版本不等退非零码 → 告警疲劳。现在 `README.md` 与 `docs/README.md` 各用一句分开写：
+
+- **判据核对基准**：判据最后一次**逐条核过** Orca 的版本 → 本次 `1.4.281`
+- **当前对账版本**：`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比 → 本次也是 `1.4.281`
+
+两者这次数字相同但含义不同：前者是核对的时刻，后者是对账脚本的比较基准。
+
+本次是**真漂移 + 真重核**，不是纯版本变化：21 条原文逐条重跑，`send --type` 那条**真的失效了**（见上面第 1 点），
+所以既换 baseline 又改判据、升 MAJOR。命令面数字也现查了一遍：`orca orchestration --help` 仍是 **31 个子命令**，
+所以「命令面」一节只改版本号，条目一条没增删。
+
+### 4) 成本实测：v2.0.0 那笔「待测」账结清——做减法**没达成**
+
+v2.0.0 写着「当前规模基线：内容 78.7KB / 校验 39.5KB（减后 33% → 待测）」，之后没人回头测。现在测了。
+
+**口径**（写清，否则数字没意义）：`git show <rev>:<path>` 取 blob 字节、按 LF 归一，逐文件相加。
+先用 v1.11.0 复算，得 **78,717 / 39,526**，与当初记录逐字节相同 —— 口径对得上，才拿它比。
+
+- **内容** = 9 份人读文档：`AGENTS.md`、`README.md`、`docs/QUIZ.md`、`docs/README.md`、`docs/orca-map.md`、
+  `skills/orca-map/SKILL.md`、`skills/dispatch-worker/SKILL.md`、`standards/grading.md`、`templates/self-test-key.md`
+  （**不含** `CHANGELOG.md`、`ROADMAP.md`、`docs/reviews/` 与自动生成的 `orca-map.html`）
+- **校验与生成代码** = `scripts/**` 全部文件（含 `mutations/`）
+
+| 时点 | 内容 | 校验+生成 | 检查机器占比 |
+| --- | --- | --- | --- |
+| v1.11.0（减法前） | 78,717 B / 9 份 | 39,526 B / 16 文件 | 33.4% |
+| v2.0.0（减后） | 78,950 B / 9 份 | 39,539 B / 19 文件 | 33.4% |
+
+**结论：没达成。** 占比 33.4% → 33.4%，一点没降；内容 **+233 B**，校验代码 **+13 B**、
+而且**文件数从 16 涨到 19**（退掉 6b 省下 61 行，但补了 3 个缺失样本）。减法要做的是降占比，实测是持平偏增。
+v2.0.0 之后内容继续长（v2.1.0 加验装口令 → 81,310 B；v3.0.0 本次 → 83,180 B），占比 32.7% / 32.6% ——
+那是**分母一起长**带来的，不能算「减法生效」。
 
 ## v2.1.0 · 2026-11-27 · 一句话验「装好了没」
 

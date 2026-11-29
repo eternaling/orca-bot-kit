@@ -18,7 +18,7 @@
 1. **原文片段**：逐字引一段 CLI 原文（如 `It can't be combined with --on.`）
 2. **能跑的命令**：一条能真跑、结果可看的命令（如 `worker-read --dispatch <id> --source terminal`）
 3. **字段名 / 参数名**：具体到字段或参数（如 `observation.agentWait`、`--worktree`）
-4. **枚举值**：把完整取值列出来（如九种 `--type`、Task 六态）
+4. **枚举值**：把完整取值列出来（如八种 `--type`、Task 六态）
 
 只写结论、四类都没有的，**不算过**；反之只要占一样就不因「没抄引导语」扣分。
 
@@ -74,7 +74,7 @@
 ## 三轮补考（2026-11-26 对账 1.4.278 命令面时新增）
 
 21. worker 卡住了，你想「先隔离住、但别动它的进程」，用 `worker-stop` 还是 `worker-abandon`？两者区别是什么？
-22. `send --type` 一共几种？`worker_done` 必须带什么？哪两种类型不能发给群组？
+22. `send --type` 一共几种？`worker_done` 必须带什么？哪一种类型不能发给群组？
 23. 你只跑了 `worker-show --json`，看到 `waitingOnHuman=unknown`，能断定它不在等人吗？该怎么查？
 
 ---

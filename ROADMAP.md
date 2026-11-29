@@ -53,7 +53,7 @@
 
 - ✅ 命令面对账（31 个子命令全覆盖）— v1.1.0
 - ✅ `observation.agentWait` 作为「真在等人」的判据 — v1.1.0
-- ✅ `send --type` 九种 — v1.1.0
+- ✅ `send --type` 八种 — v1.1.0 当时是九种；`heartbeat` 在 Orca 1.4.28x 被移除，v3.0.0 起按八种算（命令面覆盖不变）
 - ✅ 技能降为索引，消灭正文第二份 — v1.0.0
 - ✅ 版本体系（VERSION + tag + check.sh 校验）— v1.1.1
 

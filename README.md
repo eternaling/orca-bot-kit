@@ -1,6 +1,6 @@
 # orca-bot-kit
 
-**当前版本 `2.1.0`** · 事实基准 **Orca 1.4.278** · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
+**当前版本 `3.0.0`** · 判据核对基准 **Orca 1.4.281**（判据最后一次逐条核过 Orca 的版本） · 当前对账版本 **1.4.281**（`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比） · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
 
 **给 Orca bot 用的调优包。** 任何 Orca bot 读到这个仓库，就知道活该怎么派、worker 该怎么看、哪些说法是错的。
 
@@ -63,11 +63,12 @@
    装坏了要能退回去。**不存在的就记作「无」，不要创建空目录。**
 4) 按 README「安装」一节装到你自己身上。**docs/ 和 skills/ 必须一起装**——
    只装 skills 不装 docs，技能里那些“去读 md”的引用会全部断链：
-   - docs 四份（md / 两个 html / QUIZ.md）→ ~/.orca/docs/orca-map/
-     （**刻意不装 `docs/README.md`**：它是仓库里的目录索引，装进目标目录就会变成一份没人校验、会静默过期的副本。定版信息以 `orca-map.md` 为准。）
+   - docs 五份（md / orca-map.html / 两个示意图 html / QUIZ.md）→ ~/.orca/docs/orca-map/
+     （**刻意不装 `docs/README.md`**：它是仓库里的目录索引，拷过去就会变成一份没人校验、会静默过期的副本——v1.11.0 的决定，理由见 CHANGELOG。定版信息以 `orca-map.md` 为准。）
      目标目录已有其他文件时：**合并、不要删原有文件**
    - skills/orca-map 与 skills/dispatch-worker → <你的家目录>/skills/
    - templates/self-test-key.md → <你的家目录>/memory/
+   - standards/grading.md → <你的家目录>/standards/grading.md（`skills/dispatch-worker` 里那句「总口径见 `standards/grading.md`」指的就是它）
 5) 装完先 `ls` 验证真的到位，把输出贴给我。
 6) 自测：只读 docs/QUIZ.md 的 23 题（这个文件里现在只有题目，没有答案），
    把答案写到 `<你的家目录>/memory/self-test-answers-YYYYMMDD.md` 留痕（无留痕视为未自测）。这一轮**不要读 `templates/self-test-key.md`**（仓库里的路径），
@@ -90,7 +91,7 @@
 
 它把这个仓库的验收标准变成可执行的动作：
 
-- 「装好」= 四个路径真的存在，不是它说装好了
+- 「装好」= 五个路径真的存在，不是它说装好了
 - 「学会」= 23 题能答对，不是它说看懂了
 - 「说明书合格」= 一个没读过的 bot 能自己走完流程，不是作者觉得写得清楚
 
@@ -100,7 +101,7 @@
 
 ## 安装
 
-**三样必须一起装。** 技能里全是「去读 md」的引用，只装 `skills/` 不装 `docs/`，技能打开就是一堆断链。装上之后，`skills/orca-map` 与 `skills/dispatch-worker` 才能正常解析它们指向的路径。
+**四样必须一起装。** 技能里全是「去读 md」的引用，只装 `skills/` 不装 `docs/`，技能打开就是一堆断链；`skills/dispatch-worker` 还引用 `standards/grading.md`，不装它同样断链。装上之后，`skills/orca-map` 与 `skills/dispatch-worker` 才能正常解析它们指向的路径。
 
 **目标目录已有文件时**（比如这个 bot 装过旧版）：覆盖同名文件就行，**不要清空目录**——那里面可能有别人放的东西。
 
@@ -115,17 +116,22 @@
 ```bash
 # 1) 事实源与浏览图 → 本机定版目录
 mkdir -p ~/.orca/docs/orca-map
-cp docs/orca-map.md docs/orca-panorama.html docs/orca-workflow.html docs/QUIZ.md ~/.orca/docs/orca-map/
+cp docs/orca-map.md docs/orca-map.html docs/orca-panorama.html docs/orca-workflow.html docs/QUIZ.md ~/.orca/docs/orca-map/
 
 # 2) 技能 → 你的 bot 家目录（skills/<name>/SKILL.md）
 BOT=~/.orca/bots/<你的 bot 目录>
-mkdir -p "$BOT/skills/orca-map" "$BOT/skills/dispatch-worker" "$BOT/memory"
+mkdir -p "$BOT/skills/orca-map" "$BOT/skills/dispatch-worker" "$BOT/memory" "$BOT/standards"
 cp skills/orca-map/SKILL.md "$BOT/skills/orca-map/"
 cp skills/dispatch-worker/SKILL.md "$BOT/skills/dispatch-worker/"
 
 # 3) 自测判据（放在 memory/ 下，不被自动注入上下文）
 cp templates/self-test-key.md "$BOT/memory/"
+
+# 4) 判分标准总口径（skills/dispatch-worker 里的「总口径见 standards/grading.md」指它）
+cp standards/grading.md "$BOT/standards/"
 ```
+
+`docs/README.md` **刻意不装**：它是仓库里的目录索引，装进目标目录就会变成一份没人校验、会静默过期的副本（v1.11.0 的决定）。定版信息以 `orca-map.md` 为准。
 
 装完做两件事：
 
@@ -178,7 +184,7 @@ cp templates/self-test-key.md "$BOT/memory/"
 ### 没装好怎么查
 
 1. **新开一个会话再发一次**——最常见的原因是当前会话在装之前就开了（见上面「先做一步」）
-2. 还不对，`ls` 那四个路径是否真的存在（`~/.orca/docs/orca-map/` 四份、`skills/orca-map`、`skills/dispatch-worker`、`memory/self-test-key.md`）
+2. 还不对，`ls` 那五个路径是否真的存在（`~/.orca/docs/orca-map/` 五份、`skills/orca-map`、`skills/dispatch-worker`、`memory/self-test-key.md`、`standards/grading.md`）
 3. 仍不对，说明技能没被加载：确认你在跟**装的那一个 bot** 说话（`orca bot list` 看名字），以及技能确实在 `<它的家目录>/skills/` 下
 
 ### 为什么用这一问
@@ -201,7 +207,7 @@ cp templates/self-test-key.md "$BOT/memory/"
 1. **原文片段**：逐字引一段 CLI 原文（如 `It can't be combined with --on.`）
 2. **能跑的命令**：一条能真跑、结果可看的命令（如 `worker-read --dispatch <id> --source terminal`）
 3. **字段名 / 参数名**：具体到字段或参数（如 `observation.agentWait`、`--worktree`）
-4. **枚举值**：把完整取值列出来（如九种 `--type`、Task 六态）
+4. **枚举值**：把完整取值列出来（如八种 `--type`、Task 六态）
 
 只写结论、四类都没有的，**不算过**；反之只要占一样就不因「没抄引导语」扣分。
 
@@ -261,7 +267,7 @@ cp templates/self-test-key.md "$BOT/memory/"
 **两个升级触发器**（缺一不可）：
 
 1. **发现判据错了** —— 立即升，旧说法同时删干净（不要「保留但标注已废弃」两套并存）
-2. **Orca 自己升级了** —— 文档里的 CLI 行为是照 `1.4.278` 核的。Orca 升级后，涉及 CLI 的判据要**重核一遍**：`orca agent-context --json` 拿最新 schema，逐条对。核实后判据没变就不升版本，只在 CHANGELOG 记一句「已对账 X.Y.Z，无变化」。
+2. **Orca 自己升级了** —— 文档里的 CLI 行为是照 `1.4.281` 核的。Orca 升级后，涉及 CLI 的判据要**重核一遍**：`orca agent-context --json` 拿最新 schema，逐条对。核实后判据没变就不升版本，只在 CHANGELOG 记一句「已对账 X.Y.Z，无变化」。
 
 ### 怎么知道该重核了：`drift.sh`
 
@@ -317,7 +323,7 @@ cp templates/self-test-key.md "$BOT/memory/"
 就没人会再人工看那几处了。历史上有一次就是这样（v1.5.4 第 6 项）。
 改任何检查逻辑后，先跑它。
 
-`check.sh` 的六项里，**第 5 项会重新生成一遍 `orca-map.html` 逐字比对** —— md 改了忘生成，它会直接失败。
+`check.sh` 的六项里，**第 4 项会重新生成一遍 `orca-map.html` 逐字比对** —— md 改了忘生成，它会直接失败。
 这是「内容漏抄」这类错唯一可靠的防法。
 
 改完提交时请在 `CHANGELOG.md` 记一行：**改了什么说法、为什么**。

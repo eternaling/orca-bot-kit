@@ -15,7 +15,7 @@ VERBOSE=0
 [ "${1:-}" = "--verbose" ] && VERBOSE=1
 
 BASE_FILE="orca-baseline.txt"
-[ -f "$BASE_FILE" ] || { echo "缺 $BASE_FILE（里面应写着对账时的 Orca 版本，如 1.4.278）"; exit 1; }
+[ -f "$BASE_FILE" ] || { echo "缺 $BASE_FILE（里面应写着对账时的 Orca 版本，如 1.4.281）"; exit 1; }
 BASELINE=$(tr -d ' \r\n' < "$BASE_FILE")
 
 command -v orca >/dev/null 2>&1 || { echo "找不到 orca 命令"; exit 1; }

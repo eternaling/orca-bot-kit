@@ -19,7 +19,7 @@ worktree 四值|current|selector|new-child|new-top-level
 
 # —— 状态枚举 ——
 Task 六态|Valid --status values: pending, ready, dispatched, completed, failed, blocked
-send 九种 type|Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question, heartbeat
+send --type 完整 8 值清单（少一个值即判据失效）|Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question
 worker_done 必须带 outcome|worker_done requires --outcome
 
 # —— worker 生命周期 ——

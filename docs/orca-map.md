@@ -1,10 +1,10 @@
-# Orca 地图（Markdown 版 · 定版 2026-11-26）
+# Orca 地图（Markdown 版 · 定版 2026-11-29）
 
 **这份是唯一事实来源。** 两份 HTML（`orca-panorama.html` / `orca-workflow.html`）是它的浏览版，
 `QUIZ.md` 和 `README.md` 引用它，`skills/orca-map` 与 `skills/dispatch-worker` 只留指针——
 **口径详文、参数取值、维护清单都只在本文件此处一份**，别处不存第二份（存过，然后漂移了）。
 
-事实基准：本机 local，2026-11-26 核对。快照数字会过期，引用前现查：
+事实基准：本机 local，2026-11-29 核对。快照数字会过期，引用前现查：
 
 ```bash
 orca bot list          # 5 个 bot
@@ -176,7 +176,7 @@ worker 停下等人类回答时是 **healthy，不是失败**。该回答就回�
 5. **`--on` 只选 worker 所在的 Orca server**，不保证文件可达（完整取值与原文见「参数取值」表，此处不重复）
 6. **判断 worker 是否真读了文件**：硬证据是 transcript 原话，不是「引不出细节」
 7. **Item 状态不是流水线**
-8. **bot 之间靠 `handoff` / `question` / `status` 交接**，不按项目划死边界。但这三种只是 `send --type` 的一部分——共有**九种**，完整清单见下面「命令面」
+8. **bot 之间靠 `handoff` / `question` / `status` 交接**，不按项目划死边界。但这三种只是 `send --type` 的一部分——共有**八种**，完整清单见下面「命令面」
 
 ## 另外三条硬限制（不计入上面 8 条）
 
@@ -207,7 +207,7 @@ worker 停下等人类回答时是 **healthy，不是失败**。该回答就回�
 
 ---
 
-# 命令面（Orca 1.4.278 实测：`orca orchestration` 31 个子命令）
+# 命令面（Orca 1.4.281 实测：`orca orchestration` 31 个子命令）
 
 前面的章节讲**概念与判断**；这一节讲**你手边到底有哪些命令**。不常用的命令不必背，但要知道它存在——否则会绕着弯做事。
 
@@ -237,9 +237,9 @@ worker 停下等人类回答时是 **healthy，不是失败**。该回答就回�
 | `run-create` / `run-use` / `run-current` / `run-list` / `run-show` | 管 Run（命名空间 + 收件箱） |
 | `reset` | 清 orchestration 状态（`--all` / `--tasks` / `--messages`），破坏性，少用 |
 
-## `send --type` 有九种（不是三种）
+## `send --type` 有八种（不是三种）
 
-原文：`Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question, heartbeat.`
+原文：`Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question.`
 
 | 类型 | 含义 |
 |---|---|
@@ -251,9 +251,8 @@ worker 停下等人类回答时是 **healthy，不是失败**。该回答就回�
 | `merge_ready` | 分支可合了 |
 | `decision_gate` | 需人拍板 |
 | `dispatch` | 派发通知 |
-| `heartbeat` | 心眺 |
 
-两个坑：`worker_done` 和 `heartbeat` 是**精确到 Dispatch** 的信号，不能发给群组；不传 `--to` 就用该 Dispatch 的 Run 收件箱。
+一个坑：`worker_done` 是**精确到 Dispatch** 的信号，不能发给群组；不传 `--to` 就用该 Dispatch 的 Run 收件箱。
 
 ## 两个容易误会的 scope
 

@@ -9,10 +9,10 @@
 > 1. 逐字原文片段（如 `It can't be combined with --on.`）
 > 2. 一条能真跑的命令（如 `worker-read --dispatch <id> --source terminal`）
 > 3. 具体的字段名或参数名（如 `observation.agentWait`、`--worktree`）
-> 4. 完整的枚举值（如九种 `--type`、Task 六态）
+> 4. 完整的枚举值（如八种 `--type`、Task 六态）
 >
 > **只写结论、四项都没有的，不算过。** 反之，只要四项占一样，就不因为「没抄引导语」而扣分
-> （例：第 22 题把九种 type 全列出来了，即使没写 `Valid --type values:` 这个前缀也算过）。
+> （例：第 22 题把八种 type 全列出来了，即使没写 `Valid --type values:` 这个前缀也算过）。
 
 ---
 
@@ -79,9 +79,10 @@
 21. **`worker-abandon`。** `worker-stop` 真的停：关它的 agent 终端（`closed_agent_terminal`）、连同它启动的 helper 一起停。`worker-abandon` 原文是 `Retains all possibly-live resources and performs no process or filesystem action.`——**只隔离、不碰进程**，用在「我不确定它是不是还活着」的场合。两者都不删工作区。收尾清理用 `worker-release`（幂等）。
     ⚠️ 常见错答：以为 abandon 也会停进程，于是重复 kill；或反过来说不清与 release 的区别。
 
-22. **九种**，原文：`Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question, heartbeat.`
-    `worker_done` 必须带 `--outcome succeeded|failed`；**`worker_done` 和 `heartbeat` 不能发给群组**（它们是精确到 Dispatch 的信号）。
-    ⚠️ 常见错答：只答三种（handoff / question / status）——那是 bot 间交接的三种，不是 `--type` 的全部。
+22. **八种**，原文：`Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question.`
+    `worker_done` 必须带 `--outcome succeeded|failed`；**只有 `worker_done` 不能发给群组**（它是精确到 Dispatch 的信号）。
+    ⚠️ 常见错答：只答三种（handoff / question / status）——那是 bot 间交接的三种，不是 `--type` 的全部；
+    另一个常见错答：按旧版文档报出已不在清单里的旧取值（清单一律现查 `orca orchestration send --help`）。
 
 23. **不能。** `waitingOnHuman=unknown` 是**常态**（实测 failed / stopped / succeeded 记录全是 unknown），它不能当证据。要看 `worker-show --dispatch <id> **--full**` 里的 **`observation.agentWait`**：非空才是真在等人（并带证据来源 hook / prompt-text / title），`null` 是 Orca 看过、没在等。普通 `--json` 看不到这个字段。
     ⚠️ 常见错答：拿 unknown 当「在等人」去找人拍板；或反过来当「没人等」去催它。
@@ -102,7 +103,7 @@
 1. **原文片段**：逐字引一段 CLI 原文（如 `It can't be combined with --on.`）
 2. **能跑的命令**：一条能真跑、结果可看的命令（如 `worker-read --dispatch <id> --source terminal`）
 3. **字段名 / 参数名**：具体到字段或参数（如 `observation.agentWait`、`--worktree`）
-4. **枚举值**：把完整取值列出来（如九种 `--type`、Task 六态）
+4. **枚举值**：把完整取值列出来（如八种 `--type`、Task 六态）
 
 只写结论、四类都没有的，**不算过**；反之只要占一样就不因「没抄引导语」扣分。
 
