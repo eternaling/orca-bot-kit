@@ -75,16 +75,9 @@ MINOR：**新增判据**（装法与用法不变）。起因是一次真实失�
 
 用 `show --json` 重核后：`create --no-parent` 在真实情形下**仍带** `workspaceLineage.parentWorkspaceKey=folder:49c56bbf-…`（`capture={source:"orchestration-context",confidence:"explicit"}`），ps 照旧 `· under bot local bot`，所以第 76 行是对的。先前的「未复现」只覆盖了「调用方解析不到工作区、仅 cwd 推断」那种上下文。
 
-**到底什么在决定（三层对照，全部 1.4.282 实测）**：不是 cwd（在 `folder:49c56bbf…` 的终端里发起、cwd 切到与 Orca 无关的 `C:\tmp-orca-probe`，结果不变）；也不是「环境里有没有 `ORCA_*`」（本 worker 的 shell 有 14 个，照样不记）。真正两种：
+**实测规则**：从 Orca 的**终端**（调用方锚在某个工作区）发起 `create --no-parent` 时，**照样记父级血缘、`--no-parent` 不起作用**。同一命令只换 cwd 三处发起（`C:\Users\night\.orca\bots\local-bot`、`D:\night\github\orca-bot-kit`、`/tmp`），`show --json` 都得到 `workspaceLineage.parentWorkspaceKey=folder:49c56bbf-…`、`capture.source=orchestration-context`；另一组「锚在 folder 上的终端 + cwd 指到无关目录 `C:\tmp-orca-probe`」对照同样记 folder 血缘 → **cwd 不是因素**。要真正脱开用 `worktree set --no-parent`（事后改，实测有效）或 `worker-start --worktree new-top-level`。
 
-| 发起方 | `--no-parent` | 血缘 | `capture.source` |
-|---|---|---|---|
-| 终端/会话锚在 `folder:49c56bbf…` | 给 | **写 `folder:49c56bbf-…`**（无效） | `orchestration-context` / `explicit` |
-| 设 `ORCA_WORKSPACE_ID=folder:49c56bbf…` | 不给 | `folder:49c56bbf-…` | `env-workspace` / `inferred` |
-| 同上 | **给** | **一条不写** | — |
-| 普通 shell，无 `ORCA_WORKSPACE_ID`/`ORCA_WORKTREE_ID` | 给 | 一条不写 | — |
-
-即 `--no-parent` 能关掉的是 **cwd 推断**与 **`ORCA_WORKSPACE_ID`/`ORCA_WORKTREE_ID` 那条 env 路**（`worktree.js`：`envParentWorkspace = inferParent ? getEnvParentWorkspace() : undefined`，`inferParent` 含 `&& !noParent`），关不掉的是「调用方本身就被解析成那个工作区」。
+**为什么会被绕过：未核，别断言。** 已知只有一条：CLI 侧 `inferParent = !explicitParentWorktree && !explicitParentWorkspace && !noParent`、`inferredParent: envParentWorkspace`（`out/cli/workspaces/worktree.js`），`--no-parent` 时这条路是空的；而实测仍写了血缘，说明另有写入路径（`worktree-create-params` 里的 `callerTerminalHandle`，来源枚举含 `terminal-context` / `orchestration-context`），**该路径未查证**。因此两个反向判据都不成立：**别用「有没有 `ORCA_*` 变量」判断**（反例：本 worker 的 shell 有 14 个，从 bot 家目录发起 `create --no-parent` 仍一条血缘不写），**也别用「cwd 在哪」判断**（三种 cwd 结果一致）。
 
 **新增两条实测坑**：判血缘别用 `orca worktree list`（不返回 `workspaceLineage` 字段），也别信 `create` 的**回执**（同一工区回执 null、`show` 里是 `folder:…`）；一律回头用 `orca worktree show --json` 核。
 
