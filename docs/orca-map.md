@@ -4,12 +4,12 @@
 `QUIZ.md` 和 `README.md` 引用它，`skills/orca-map` 与 `skills/dispatch-worker` 只留指针——
 **口径详文、参数取值、维护清单都只在本文件此处一份**，别处不存第二份（存过，然后漂移了）。
 
-事实基准：本机 local，2026-11-29 核对。快照数字会过期，引用前现查：
+事实基准：本机 local，2026-11-29 核对。**瞬时值一律现查，文档里不存这些数字**（存下来就会过期，而且没人会回头改）：
 
 ```bash
-orca bot list          # 5 个 bot
-orca repo list         # 9 行，含 ~ 家目录，不是 9 个代码项目
-orca automations list  # 0 个
+orca bot list          # bot 个数
+orca repo list         # 行数；里面有一行是 ~ 家目录，不算代码项目
+orca automations list  # automation 个数
 ```
 
 ---
@@ -20,7 +20,7 @@ orca automations list  # 0 个
 
 | 东西 | 是什么 |
 | --- | --- |
-| **Bot ×5** | 长期身份。jarvis / local / night / ali / nas，各有 SOUL + 记忆 + 职责。 |
+| **Bot** | 长期身份。如 jarvis / local / night 等（名单与个数一律现查 `orca bot list`），各有 SOUL + 记忆 + 职责。 |
 | **Home Chat** | 每个 bot 一个常驻对话，别人派活落这里。 |
 | **子聊天** | 隔离另一个话题，不是新建了 bot 或工作区。 |
 

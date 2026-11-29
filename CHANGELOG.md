@@ -22,6 +22,52 @@
 
 ---
 
+## v3.0.1 · 2026-11-29 · 修 v3.0.0 漏掉的手绘图事实
+
+v3.0.0 把 `send --type` 从九种改成八种，改了 md / QUIZ / 判据 / README / drift 清单，
+**漏了 `docs/orca-panorama.html`**：它第 136 行还写着「共**九种**类型（… / `dispatch` / `heartbeat`）」。
+装到 bot 身上的那份与仓库逐字一致，所以**装完的 bot 打开全景图看到的就是「九种 + heartbeat」**，
+与应用者手上的 md 直接矛盾。
+
+**为什么 `check.sh` 抓不到（是设计，不是疏漏）**：两份手绘图是手工文件，第 1 项只验
+「标签配对 / `var()` 无 fallback / 无 `100vh` / 无 `**` 残留」，第 4 项只验「已声明是手工示意图」——
+**两项都不看内容**。这正是 ROADMAP「已知缺口」第 2 条明确接受的取舍（手绘图允许落后于 md）。
+所以不是检查漏了，是「改说法时的人工同步」这一步漏了。这次也没有为它新增第 7 项检查（冻结条款仍有效）。
+
+**为什么是 PATCH 不是 MAJOR**：判据本身没变、也没被推翻——md / QUIZ / 判据文件在 v3.0.0 里就已经是八种，
+而且是对的；这次只是把一份**本来就允许落后的副本**补到与事实源一致。按医做事的人不会做错，
+所以不构成「照旧版做会做错事」。
+
+### 改了什么
+
+1. **`docs/orca-panorama.html:136`**：九种 → **八种**，删掉 `heartbeat`，8 个值按 md「命令面」表的顺序列。
+
+2. **写死的瞬时值（两类，都是既有问题）**：
+   - `orca-panorama.html` 页头「Bot 5 个 / 登记 9 个 / automation 0 个（2026-11-26 核对）」与节点「Bot ×5」
+   - `docs/orca-map.md` 里同样的两份：第 10–12 行的 `# 5 个 bot` / `# 9 行` / `# 0 个`、第 23 行的 `Bot ×5`
+
+   实测早已不是这三个数（现查是 **6 bot / 10 行 / ≥1 automation**，具体数不写进文档）。
+   按 `AGENTS.md` 硬约束「瞬时值一律现查，文档里不存这些数字」**整段删掉数字、改成现查提示**（保留
+   「repo list 里有一行是 `~` 家目录」这个术性提醒）。`docs/orca-map.md` 也改，因为它自己就在违反自己的硬约束。
+
+3. **生成器把表格里的 `\|` 切错（`scripts/build-html.js`）**——顺手揪出来的、比手绘图更严重的真缺陷：
+   md 里两个表格单元格用了 Markdown 的**转义竖线**写法（`(--agent <agent> \| --terminal <handle>)`、
+   `--outcome succeeded\|failed`），而 `build-html.js` 切单元格时只按裸 `|` 切——结果这两行被切成
+   **3 列**：码段断开、残留下 `**` 与反引号、且 `<agent>` / `<handle>` 被当成真标签**吞掉**（渲染后那些字直接消失）。
+   这不是本次引入的（v3.0.0 及更早生成的 html 就已如此）；`check.sh` 第 4 项只验「重新生成是否逐字一致」，
+   **不验生成结果对不对**，所以一直没露。修法：切分只认未转义的 `|`，切完再把 `\|` 还原成 `|`。
+
+### 扫过但确认本来就对的（没改）
+
+- Task 六态 `pending / ready / dispatched / completed / failed / blocked`（与 `task-update` 的 notes 一致）
+- Dispatch `state` 四态 `ready / succeeded / failed / stopped`（与 md 及实测记录一致：跑着的 = `ready`，完成的 = `succeeded`）
+- `--worktree` 四值 `current / selector / new-child / new-top-level` + `Remote current is invalid.`
+- `--item` 与 `--on` 互斥；创建类参数在 current/已有工作区被拒;`--retry-of` 配 `--task` 且不继承位置
+- `--effort` 七档；`--agent` 是 `such as` 开放列举（`pi` 确实不在那句名单里）
+- abandon 只隔离不碰进程 / stop 真停 / release 幂等清理；`--spec creates a new one`
+- Item 四态并列；`observation.agentWait` 只在 `--full` 里；`waitingOnHuman=unknown` 是常态
+- 两份手绘图都没有写死的 Orca 版本号，也没写 `orca orchestration` 的子命令个数
+
 ## v3.0.0 · 2026-11-29 · 修 --type 八种、安装断链、基准版本口径
 
 三个都在「照旧版做会真做错事」那一侧，所以按本节规则升 **MAJOR**（不是措辞微调）。

@@ -107,8 +107,15 @@ while (i < lines.length) {
   if (/^\|/.test(line)) {
     const rows = [];
     while (i < lines.length && /^\|/.test(lines[i])) rows.push(lines[i++]);
+    // 单元格里允许出现「转义的竖线」\|（Markdown 表格写法）：切分时只认未转义的 |，切完再把 \| 还原成 |。
+    // 不这样做，`(--agent <agent> \| --terminal <handle>)` 会被切成两个单元格：码段断开、
+    // 多出一列、且 <agent> / <handle> 会被当成真标签吞掉（v3.0.1 修的就是这个）。
     const cells = (r) =>
-      r.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+      r
+        .replace(/^\|/, '')
+        .replace(/(?<!\\)\|$/, '')
+        .split(/(?<!\\)\|/)
+        .map((c) => c.trim().replace(/\\\|/g, '|'));
     const head = cells(rows[0]);
     const aligns = cells(rows[1] || '').map((a) => {
       if (/^:-+:$/.test(a)) return 'center';
