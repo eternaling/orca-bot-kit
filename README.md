@@ -127,57 +127,67 @@ cp standards/grading.md "$BOT/standards/"
 
 ### 支持矩阵：每个 agent 的技能装到哪（Orca registry 全 41 个）
 
-`install.ps1` 第 5/5 步不是只认 pi。它读 `bot.json` 的 `agent`，把技能放到**那个 agent 会读的目录**，顺手登记门槛（目前只有 pi 有一道），并且每次都打印**哪部分是实测、哪部分未核**。
+`install.ps1` 第 5/5 步不是只认 pi。它读 `bot.json` 的 `agent`，把技能放到**那个 agent 会读的目录**；本包能登记的门只有 `pi` 一道，并且每次都打印**哪部分是实测、哪部分未核**。
 
 三个证据等级，下表逐行标了：
 
-- **实测** —— 本包在真机跑过对照实验。目前只有 `pi` 与 `claude`。
-- **未核** —— 技能目录来自 Orca 自己的源码，但本包**没在装了那个 agent 的机器上跑过**；也不知道它有没有 pi 那种「项目信任门」。脚本照样建链接，但「建好了」只保证盘上有，**不保证它会读**。
-- **无目录** —— Orca 的 registry 两级都是 `null`、扫描根里也没有它。本包**不建链接**：建了没人读，那叫假装支持；只能靠 `SOUL.md` 指针让它去读 md。
+- **实测** —— 在该 agent **自己的 CLI** 上跑过「能列出技能清单」的原生命令，名单里看到探针技能。判据只用原生命令，**不靠问模型**（问模型会拒答或答错，这条路已经证伪）。目前 6 个：`pi` `claude` `codex` `opencode` `copilot` `cline`。
+- **未核** —— 没跑过「列出清单」。依据只有两类：㈡ **agent 自身源码**（它自己的 bundle/二进制里出现 `<目录>/skills` 字面量，只证明「它会读这里」，不证明「放进去真读到了」）；㈢ **Orca 依据**（registry 的 `globalSegments`/`workspaceSegments`，或扫描根的 `home-*` 项）。脚本照样建链接，但「建好了」只保证盘上有，**不保证它会读**。
+- **无目录** —— registry 两级都是 `null`、扫描根里也没有、agent 自身源码里也没有。本包**不建链接**：建了没人读，那叫假装支持；只能靠 `SOUL.md` 指针让它去读 md。
 
-| agent | 技能目录（相对 bot 家目录；`~/` 开头是用户级） | 需要的动作 | 证据等级 | 兜底 |
-|---|---|---|---|---|
-| `pi` | `.agents/skills`（项目级） | 建链接 + 往 `~/.pi/agent/trust.json` 登记 bot 家目录 | **实测** | 不需要 |
-| `claude` | `.claude/skills`（项目级） | 建链接 | **实测** | 不需要 |
-| `codex` | `.codex/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `cursor` | `.cursor/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `droid` | `.factory/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `continue` | `.continue/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `trae` | `.trae/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `grok` | `.grok/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `aug` | `.augment/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `muse` | `~/.config/muse/skills`（用户级，要 `-GlobalSkills`） | 加 `-GlobalSkills` 才写 | **未核** | 看不到就按「没装好怎么查」 |
-| `zcode` | `~/.zcode/skills`（用户级，要 `-GlobalSkills`） | 加 `-GlobalSkills` 才写 | **未核** | 看不到就按「没装好怎么查」 |
-| `codebuddy` | `.codebuddy/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `kiro` | `.kiro/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `antigravity` | `~/.gemini/config/skills`（用户级，要 `-GlobalSkills`） | 加 `-GlobalSkills` 才写 | **未核** | 看不到就按「没装好怎么查」 |
-| `openclaude` | `.openclaude/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `opencode` | `.opencode/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `copilot` | `.github/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `omp` | `~/.omp/agent/skills`（用户级，要 `-GlobalSkills`） | 加 `-GlobalSkills` 才写 | **未核** | 看不到就按「没装好怎么查」 |
-| `prime-agent` | `.prime/agent/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `qoder` | `.qoder/skills`（项目级） | 建链接 | **未核** | 看不到就按「没装好怎么查」 |
-| `autohand` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `goose` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `crush` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `command-code` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `mistral-vibe` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `qwen-code` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `rovo` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `openclaw` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `devin` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `amp` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `kilo` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `cline` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `kimi` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `opencode2` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `mimo-code` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `qoder-cn` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `codebuff` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `freebuff` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `ante` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `jcode` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
-| `dsh` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | **只能用 `SOUL.md` 指针读 md** |
+「判据」列是**能直接粘贴运行的命令**；「卡在哪」列写的是本包没测成的原因，别把「未核」读成「不支持」。
+
+| agent | 技能目录（相对 bot 家目录；`~/` 开头是用户级） | 需要的动作 | 证据等级 | 判据 / 卡在哪 | 兜底 |
+|---|---|---|---|---|---|
+| `pi` | `.agents/skills`（项目级） | 建链接 + 往 `~/.pi/agent/trust.json` 登记 bot 家目录 | **实测** | `pi -p` 名单里看到探针 | 不需要 |
+| `claude` | `.claude/skills`（项目级） | 建链接 | **实测** | 会话记录里出现 `- orca-map:` | 不需要 |
+| `codex` | `.codex/skills`（项目级） | 建链接 | **实测** | `codex debug prompt-input` | 不需要 |
+| `opencode` | `.opencode/skills`（项目级） | 建链接 | **实测** | `opencode debug skill` | 不需要 |
+| `copilot` | `.github/skills`（项目级） | 建链接 | **实测** | `copilot skill list` | 不需要 |
+| `cline` | `.agents/skills`（项目级） | 建链接 | **实测** | `cline skill list` | 不需要 |
+| `cursor` | `.cursor/skills`（项目级） | 建链接 | **未核** | Cursor IDE 二进制含 `.cursor/skills`；无 Windows 版 `cursor-agent` CLI | 看不到就按「没装好怎么查」 |
+| `droid` | `.factory/skills`（项目级） | 建链接 | **未核** | `droid` 1.23.0 有 `--disable-builtin-skills`；无 list 子命令，`droid doctor` 报 Not logged in | 看不到就按「没装好怎么查」 |
+| `continue` | `.continue/skills`（项目级） | 建链接 | **未核** | CLI 的 bin 叫 `cn`（不是 `continue`）；`cn` 无 skill 子命令；bundle 含 `.continue/skills` | 看不到就按「没装好怎么查」 |
+| `trae` | `.trae/skills`（项目级） | 建链接 | **未核** | Trae IDE 已装，bundle 有 `ExtHostChatSkills`，但未找到 `.trae/skills` 路径 | 看不到就按「没装好怎么查」 |
+| `grok` | `.grok/skills`（项目级） | 建链接 | **未核** | 本机未安装 grok CLI，无命令可验 | 看不到就按「没装好怎么查」 |
+| `aug` | `.augment/skills`（项目级） | 建链接 | **未核** | `auggie` 全部命令停在 `No API key found`；`--help` 有 `--skill`/`--no-skills` | 看不到就按「没装好怎么查」 |
+| `muse` | `~/.config/muse/skills`（用户级） | 加 `-GlobalSkills` 才写 | **未核** | 本机未安装，无 CLI 可验 | 看不到就按「没装好怎么查」 |
+| `zcode` | `~/.zcode/skills`（用户级） | 加 `-GlobalSkills` 才写 | **未核** | 本机未安装，无 CLI 可验 | 看不到就按「没装好怎么查」 |
+| `codebuddy` | `.codebuddy/skills`（项目级） | 建链接 | **未核** | `codebuddy` 全部命令停在 `Authentication required`；bundle 含 `.codebuddy/skills` | 看不到就按「没装好怎么查」 |
+| `kiro` | `.kiro/skills`（项目级） | 建链接 | **未核** | Kiro IDE 1.4.154 只有 GUI 启动器，无 headless 子命令；app 含 `.kiro/skills` | 看不到就按「没装好怎么查」 |
+| `antigravity` | `~/.gemini/config/skills`（用户级） | 加 `-GlobalSkills` 才写 | **未核** | Antigravity IDE app 同时含 `.gemini/config/skills` 与 `.gemini/skills` | 看不到就按「没装好怎么查」 |
+| `openclaude` | `.openclaude/skills`（项目级） | 建链接 | **未核** | 本机未安装，无 CLI 可验 | 看不到就按「没装好怎么查」 |
+| `omp` | `~/.omp/agent/skills`（用户级） | 加 `-GlobalSkills` 才写 | **未核** | 本机未安装，无 CLI 可验 | 看不到就按「没装好怎么查」 |
+| `prime-agent` | `.prime/agent/skills`（项目级） | 建链接 | **未核** | 本机未安装，无 CLI 可验 | 看不到就按「没装好怎么查」 |
+| `qoder` | `.qoder/skills`（项目级） | 建链接 | **未核** | Qoder IDE 1.31.1 只有 GUI 启动器；app 含 `.qoder/skills` | 看不到就按「没装好怎么查」 |
+| `amp` | `（无：registry 两级都是 `null`）`（项目级） | 不建链接 | **未核** | `amp skill list` 存在但直接进 device 登录，卡在授权 | **只能用 `SOUL.md` 指针读 md** |
+| `autohand` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `goose` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `crush` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `command-code` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `mistral-vibe` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `qwen-code` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `rovo` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `openclaw` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `devin` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `kilo` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `kimi` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `opencode2` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `mimo-code` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `qoder-cn` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `codebuff` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `freebuff` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `ante` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `jcode` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+| `dsh` | （无：registry 两级都是 `null`，扫描根里也没有） | 不建链接 | **无目录** | 无 | **只能用 `SOUL.md` 指针读 md** |
+
+**`gemini` 不在上面 41 行里，但它在真机上被测过，单独记一笔**（Orca 的 registry 里没有它，所以 `install.ps1` 没有它的 `$Plans`；Orca 只是会去扫 `~/.gemini/skills`）：
+
+| agent | 技能目录 | 证据等级 | 判据 / 卡在哪 |
+|---|---|---|---|
+| `gemini` | `~/.agents/skills`（用户级）+ 项目级需信任 | **实测：有门** | `gemini skills list --all` → 用户级能列出，项目级打印 `Skipping project agents due to untrusted folder` |
+
+`gemini` 的门是**两道**，本包**登记不了**：①工作区信任 `~/.gemini/trustedfolders.json`；②每个项目级技能还要按内容 hash 确认 `~/.gemini/acknowledgments/agents.json`（源码：`getAcknowledgedAgentsService()` / `isAcknowledged(projectRoot, name, hash)`）。`--skip-trust` 只对会话生效，`gemini skills list` 不认这个开关（试过，报 `Unknown arguments: skip-trust`）。
 
 **这张表的依据只有两处，都能当场复核**（`<Orca>` = Orca 安装目录）：
 
@@ -237,7 +247,7 @@ grep -o 'id:`[a-z0-9-]*`' "<Orca>\resources\app.asar.unpacked\out\main\chunks\sk
   - **对照试验**（判它是这道门，不是没装）：`cd <bot 家目录> && pi -a -p "列出 skill 名字"` —— 带 `-a` 有、不带没有，就是它。
   - **修**：`install.ps1` 第 5/5 步已替你写进 `trust.json`（`-SkipPiTrust` 可跳过）；手动装的人自己加一条 `"<bot 家目录>": true`（收尾备份一份），或每次起会话带 `pi -a`。
 - **`claude`**：实测没有这类门（非交互 `-p` 也注入项目级 `.claude/skills`）。名单里没有就是别的原因：目录不对、或者会话在装之前就开了。
-- **其余 39 个 agent**（18 个「未核」+ 21 个「无目录」）：本包都没实测，也不知道它们有没有同类门槛。名单里没有时别断定装坏了，按「支持矩阵」核路径、再按下面「没装好怎么查」逐步排。
+- **其余 35 个 agent**（16 个「未核」+ 19 个「无目录」）：本包都没实测出「列得出清单」，也不知道它们有没有同类门槛。名单里没有时别断定装坏了，按「支持矩阵」核路径、再按下面「没装好怎么查」逐步排。
 
 ### 验证口令
 
@@ -471,7 +481,7 @@ orca-bot-kit/
 | # | 查什么 | 判据 | 抓到过什么 |
 |---|---|---|---|
 | 1 | 自检绿 | `./scripts/check.sh`（6/6）与 `./scripts/drift.sh; echo exit=$?`（`0`） | `drift.sh` 抓到 `send --type` 九→八（`heartbeat` 被 Orca 移除） |
-| 2 | 装完不断链、且**真的生效** | ①列出每个「去读 X」的引用，确认**装完后的路径**真的存在；②新会话「列出全部 skill 名字」里要有 `orca-map` 与 `dispatch-worker`（装到盘上 ≠ 进会话）；③先看这个 bot 的 `agent` 属于哪一档：`pi`/`claude` 是**实测**，其余按「支持矩阵」的「未核」/「无目录」处理——**「未核」不能当通过，也不能当不通过** | `docs/orca-map.html`、`standards/grading.md` 根本没被安装脚本拷贝；以及四条路径全在、会话里一个都看不到（pi 项目信任门，v4.1.0 修） |
+| 2 | 装完不断链、且**真的生效** | ①列出每个「去读 X」的引用，确认**装完后的路径**真的存在；②新会话「列出全部 skill 名字」里要有 `orca-map` 与 `dispatch-worker`（装到盘上 ≠ 进会话）；③先看这个 bot 的 `agent` 属于哪一档：`pi` `claude` `codex` `opencode` `copilot` `cline` 是**实测**，其余按「支持矩阵」的「未核」/「无目录」处理——**「未核」不能当通过，也不能当不通过** | `docs/orca-map.html`、`standards/grading.md` 根本没被安装脚本拷贝；以及四条路径全在、会话里一个都看不到（pi 项目信任门，v4.1.0 修） |
 | 3 | **生成物渲染对**（不是只比字节） | 抽 2–3 行最复杂的表格，看 html 里有没有多列 / 断码段 / 裸 `<agent>` | `build-html.js` 不认转义 `\|` → 两行塌成三列、`<agent>` 被当标签吞掉，而 `check.sh` 一直绿 |
 | 4 | 手绘图与 md 一致 | grep 关键枚举（如 `九种` / `heartbeat`）与写死的数字 | `orca-panorama.html` 还写着「共九种」并列 `heartbeat`；`check.sh` 按设计不验它内容 |
 | 5 | 无写死瞬时值 | grep `[0-9]+ ?个 (bot\|automation)` 之类；瞬时值一律现查 | 页头「Bot 5 / Repo 9 / automation 0」，现查是 6 / 10 / 6 |

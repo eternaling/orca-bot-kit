@@ -26,6 +26,66 @@
 
 ---
 
+## v4.3.0 · 2026-11-30 · 「实测」从 2 个扩到 6 个，并把每个 agent 的判据命令固定下来
+
+MINOR：**新增判据**（装法与用法不变）。起因是 owner 一句「orca 支持的每种 agent 都要支持」——
+上一版支持矩阵里 41 个 id 只有 `pi`、`claude` 两个实测，18 个「未核」没有可复现的判据，等于让读的人无从自证。
+这一版把**能实测的都测了**，测不动的把**卡在哪**写死，不留「大概支持」这种说法。
+
+### 1) 新判据：判据只用「能列出技能清单」的原生命令，不问模型
+
+问模型「你能看到哪些 skill」会拒答或答错，这条路已证伪；所以判据一律是 CLI 自己的命令或调试入口。
+这一轮把命令固定成下面这几条（都能直接粘）：
+
+| agent | 判据命令 | 结果 |
+|---|---|---|
+| `codex` | `codex debug prompt-input` | 名单里同时出现 `.agents/skills` 与 `.codex/skills` 的探针 → **实测，无门** |
+| `opencode` | `opencode debug skill` | 一次列出 `.opencode/skills`、`.agents/skills`、`.claude/skills` 三处 → **实测，无门** |
+| `copilot` | `copilot skill list` | `Project skills:` 下同时有 `.github/skills`、`.agents/skills`、`.claude/skills` → **实测，无门** |
+| `cline` | `cline skill list` / `--json` | `cline.exe` 自身也含 `/.agents/skills` 与 `/.claude/skills` 字面量 → **实测，无门** |
+| `gemini` | `gemini skills list --all` | 用户级 `~/.agents/skills` 能列；项目级打印 `Skipping project agents due to untrusted folder` → **实测：有门** |
+
+### 2) 推翻一条旧结论：`cline` 不再是「无目录」
+
+上一版把 `cline` 放在「无目录」里（理由是 Orca registry 两级都是 `null`）。**这是错的**：
+`cline.exe` 的字符串里就有 `/.agents/skills` 与 `/.claude/skills/`，`cline skill list` 也能跑出清单。
+`$Plans['cline']` 因此从「不建链接」改成写 `.agents/skills`。
+教训写进 `docs/orca-map.md`：**registry 里没有目录推不出「不支持技能」**。
+
+### 3) 补一条通用事实：`.agents/skills` 是跨 agent 的约定目录
+
+`cline skill list --json` 的 `agents` 字段直接给出「目录 → 读它的 agent」映射，`.agents/skills` 一处被 9 个 agent 同时读。
+所以 `.agents/skills` 不是某个 agent 的私有目录，而是共用约定；这条连同两条复核命令写进了 `docs/orca-map.md`。
+
+### 4) 逐个 agent 的卡点，写死不许含糊
+
+| agent | 卡在哪 |
+|---|---|
+| `amp` | `amp skill list` 命令存在，但直接进 device 登录流程 → **卡在授权**（本包按规矩不登录、不填凭据） |
+| `aug`(`auggie`) | 1.2.3 每个命令都停在 `No API key found`（`--help` 有 `--skill`/`--no-skills`）→ **卡在授权** |
+| `codebuddy` | 2.187.0 每个命令都停在 `Authentication required` → **卡在授权** |
+| `droid` | 真包是 `droid@1.23.0`（`@factory-ai/droid` 不存在，404）；有 `--disable-builtin-skills`，但**没有 list 子命令**，`droid doctor` 报 `Not logged in` |
+| `cursor` | npm 的 `cursor-agent@1.0.3` **没有 bin**；官方安装脚本只认 `linux`/`darwin`（Windows 直接被 `Unsupported operating system` 挡掉）→ **Windows 无 CLI** |
+| `continue` | `@continuedev/cli` 的 bin 叫 **`cn`**，不叫 `continue`；`cn` 没有 skill 子命令 → 无命令可列 |
+| `kiro` / `qoder` | 只装了 GUI 版（`kiro.exe [options] [paths]` / `qoder.exe [options] [paths]`），**没有 headless 子命令** |
+| `crush` | `crush-ai@1.0.0` 与 `cursor-agent@1.0.3` **都没有 bin**，不能作为支持证据 |
+| `muse` `zcode` `openclaude` `omp` `prime-agent` `grok` | 本机未安装，无命令可验 |
+
+未实测的那批统一改用**两类可查依据**代替过去的「Orca 源码」单一口径：
+㈡ agent 自身 bundle/二进制里的 `<目录>/skills` 字面量；㈢ Orca registry / 扫描根。两者在矩阵里都归「未核」，
+但至少读的人知道该去验什么。
+
+### 5) 一并纠正
+
+- `install.ps1` 里「已知的门只有 pi 一道」改了措辞：本包**能登记**的门只有 pi 一道；
+  `gemini` 另有工作区信任 + 每技能内容 hash 确认两道门，但 gemini 不在 registry 里，本脚本不负责它。
+- `Gate -eq 'none'` 的提示原来硬写「实测（Claude Code 2.1.332）」，现在按 `$AgentName` 说，因为 `codex`/`opencode`/`copilot`/`cline` 也进了实测档。
+- README 支持矩阵新增「判据 / 卡在哪」一列，并给 `gemini` 单开一行脚注（它不是 41 个 registry id 之一）。
+- `docs/orca-map.md` 新增「`.agents/skills` 是跨 agent 的通用技能目录」一节；**agent 清单仍只留在 README**，md 里不重复。
+
+> 没能做到的：`amp` / `auggie` / `codebuddy` / `droid` 四个要登录才列得出清单，本包按硬约束没有登录任何账号，
+> 它们仍是「未核」。owner 若要收口这四个，需要一台已登录的机器各跑一次上表对应命令。
+
 ## v4.2.0 · 2026-11-30 · 补「工作区归属 / under bot / 改挂」三条可验事实
 
 MINOR：**新增判据**（装法与用法不变）。起因是一次真实失误：2026-11-30 用裸 `new-child` 从 bot 家目录起了项目活，

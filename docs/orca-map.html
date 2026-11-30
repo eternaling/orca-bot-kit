@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Orca 地图 v4.2.0</title>
+<title>Orca 地图 v4.3.0</title>
 <style>
   :root{--fg:#17181c;--muted:#5f6470;--bd:#e3e4e9;--bg:#fff;--soft:#f7f8fa;--acc:#2563eb;--warn:#b45309}
   *{box-sizing:border-box}
@@ -46,13 +46,13 @@
 <div class="page">
 <div class="card">
 <header class="bar">
-  <span class="badge">v4.2.0</span><span class="badge">md 指纹 98092ff8</span>
+  <span class="badge">v4.3.0</span><span class="badge">md 指纹 6ae8463a</span>
   <span class="badge">判据核对基准 Orca 1.4.282</span>
   <div class="gen"><b>本文件由 <code>node scripts/build-html.js</code> 生成，不要手改。</b>
   内容与 <code>docs/orca-map.md</code> 同步（指纹不一致时 <code>check.sh</code> 会失败）。
   想看结构关系示意图，见 <code>orca-panorama.html</code> / <code>orca-workflow.html</code>（手工绘制，可能落后于 md）。</div>
 </header>
-<nav class="toc"><b>目录</b><ul><li class="lv1"><a href="#s1-orca-地图-markdown-版-定版-2026-11-29">Orca 地图（Markdown 版 · 定版 2026-11-29）</a></li><li class="lv1"><a href="#s2-第一部分-全景-有哪些东西">第一部分：全景（有哪些东西）</a></li><li class="lv2"><a href="#s3-①-身份与对话">① 身份与对话</a></li><li class="lv2"><a href="#s4-②-协调与调度-一条调度链">② 协调与调度（一条调度链）</a></li><li class="lv2"><a href="#s5-③-文件与场地">③ 文件与场地</a></li><li class="lv2"><a href="#s6-④-跟踪">④ 跟踪</a></li><li class="lv2"><a href="#s7-⑤-术语一句话对照">⑤ 术语一句话对照</a></li><li class="lv1"><a href="#s8-第二部分-流转-活怎么走">第二部分：流转（活怎么走）</a></li><li class="lv2"><a href="#s9-主路-8-步">主路 8 步</a></li><li class="lv2"><a href="#s10-三条岔路">三条岔路</a></li><li class="lv2"><a href="#s14-要不要开-worker-不绝对-看这几种情形">要不要开 worker（不绝对，看这几种情形）</a></li><li class="lv1"><a href="#s15-已核对的口径-别再说错">已核对的口径（别再说错）</a></li><li class="lv2"><a href="#s16-另外三条硬限制-不计入上面-8-条">另外三条硬限制（不计入上面 8 条）</a></li><li class="lv2"><a href="#s17-参数取值-全文档唯一一份-会随版本变-引用前-orca-orchestration-worker-start-help-重验">参数取值（全文档唯一一份；会随版本变，引用前 orca orchestration worker-start --help 重验）</a></li><li class="lv1"><a href="#s18-命令面-orca-1-4-282-实测-orca-orchestration-31-个子命令">命令面（Orca 1.4.282 实测：orca orchestration 31 个子命令）</a></li><li class="lv2"><a href="#s19-你日常用的-十一个">你日常用的（十一个）</a></li><li class="lv2"><a href="#s20-容易漏掉的-存在但常被忘记">容易漏掉的（存在但常被忘记）</a></li><li class="lv2"><a href="#s21-send-type-有八种-不是三种">send --type 有八种（不是三种）</a></li><li class="lv2"><a href="#s22-两个容易误会的-scope">两个容易误会的 scope</a></li><li class="lv2"><a href="#s23-两个已退役的命令">两个已退役的命令</a></li><li class="lv1"><a href="#s24-维护">维护</a></li></ul></nav>
+<nav class="toc"><b>目录</b><ul><li class="lv1"><a href="#s1-orca-地图-markdown-版-定版-2026-11-29">Orca 地图（Markdown 版 · 定版 2026-11-29）</a></li><li class="lv1"><a href="#s2-第一部分-全景-有哪些东西">第一部分：全景（有哪些东西）</a></li><li class="lv2"><a href="#s3-①-身份与对话">① 身份与对话</a></li><li class="lv2"><a href="#s4-②-协调与调度-一条调度链">② 协调与调度（一条调度链）</a></li><li class="lv2"><a href="#s5-③-文件与场地">③ 文件与场地</a></li><li class="lv2"><a href="#s6-④-跟踪">④ 跟踪</a></li><li class="lv2"><a href="#s7-⑤-术语一句话对照">⑤ 术语一句话对照</a></li><li class="lv1"><a href="#s8-第二部分-流转-活怎么走">第二部分：流转（活怎么走）</a></li><li class="lv2"><a href="#s9-主路-8-步">主路 8 步</a></li><li class="lv2"><a href="#s10-三条岔路">三条岔路</a></li><li class="lv2"><a href="#s14-要不要开-worker-不绝对-看这几种情形">要不要开 worker（不绝对，看这几种情形）</a></li><li class="lv1"><a href="#s15-已核对的口径-别再说错">已核对的口径（别再说错）</a></li><li class="lv2"><a href="#s16-另外三条硬限制-不计入上面-8-条">另外三条硬限制（不计入上面 8 条）</a></li><li class="lv2"><a href="#s17-参数取值-全文档唯一一份-会随版本变-引用前-orca-orchestration-worker-start-help-重验">参数取值（全文档唯一一份；会随版本变，引用前 orca orchestration worker-start --help 重验）</a></li><li class="lv1"><a href="#s18-命令面-orca-1-4-282-实测-orca-orchestration-31-个子命令">命令面（Orca 1.4.282 实测：orca orchestration 31 个子命令）</a></li><li class="lv2"><a href="#s19-你日常用的-十一个">你日常用的（十一个）</a></li><li class="lv2"><a href="#s20-容易漏掉的-存在但常被忘记">容易漏掉的（存在但常被忘记）</a></li><li class="lv2"><a href="#s21-send-type-有八种-不是三种">send --type 有八种（不是三种）</a></li><li class="lv2"><a href="#s22-两个容易误会的-scope">两个容易误会的 scope</a></li><li class="lv2"><a href="#s23-agents-skills-是跨-agent-的通用技能目录-不是某个-agent-专用">.agents/skills 是跨 agent 的通用技能目录（不是某个 agent 专用）</a></li><li class="lv2"><a href="#s24-两个已退役的命令">两个已退役的命令</a></li><li class="lv1"><a href="#s25-维护">维护</a></li></ul></nav>
 <h1 id="s1-orca-地图-markdown-版-定版-2026-11-29">Orca 地图（Markdown 版 · 定版 2026-11-29）</h1>
 <p><b>这份是唯一事实来源。</b> 两份 HTML（<code>orca-panorama.html</code> / <code>orca-workflow.html</code>）是它的浏览版， <code>QUIZ.md</code> 和 <code>README.md</code> 引用它，<code>skills/orca-map</code> 与 <code>skills/dispatch-worker</code> 只留指针—— <b>口径详文、参数取值、维护清单都只在本文件此处一份</b>，别处不存第二份（存过，然后漂移了）。</p>
 <p>事实基准：本机 local，2026-11-29 核对。<b>瞬时值一律现查，文档里不存这些数字</b>（存下来就会过期，而且没人会回头改）：</p>
@@ -142,10 +142,21 @@ orca automations list  # automation 个数</code></pre>
 <p>一个坑：<code>worker_done</code> 是<b>精确到 Dispatch</b> 的信号，不能发给群组；不传 <code>--to</code> 就用该 Dispatch 的 Run 收件箱。</p>
 <h2 id="s22-两个容易误会的-scope">两个容易误会的 scope</h2>
 <ul><li><b><code>worker-list</code> 默认只看当前绑定的 Run</b>（原文 <code>Without --run the list is scoped to the Run bound to the calling terminal</code>），最多 100 条。所以「我只有 12 个 worker」很可能只是这个 Run 里 12 个。</li><li><b><code>inbox</code> 不传 <code>--terminal</code> / <code>--run</code> 就是整台 Orca 的全部邮箱</b>，范围大得多。</li></ul>
-<h2 id="s23-两个已退役的命令">两个已退役的命令</h2>
+<h2 id="s23-agents-skills-是跨-agent-的通用技能目录-不是某个-agent-专用"><code>.agents/skills</code> 是跨 agent 的通用技能目录（不是某个 agent 专用）</h2>
+<p>一个 agent 读哪个技能目录，<b>不能只看 Orca 的 provider registry</b> —— registry 里 <code>globalSegments</code> / <code>workspaceSegments</code> 是 <code>null</code> 的 agent，也可能照样读技能。<code>.agents/skills</code> 就是这样一处：它是<b>多个 agent 共用的约定目录</b>，不是某个 agent 的私有目录。所以「registry 里没给它登记目录」推不出「它不支持技能」。</p>
+<p>两条能当场复核的依据（都不靠问模型；问模型会拒答或答错，这条路已证伪）：</p>
+<pre data-lang="bash"><code># ① 跨 agent 规范：open skills CLI 直接给出「目录 → 读它的 agent」映射
+cline skill list --json        # 每个技能带 agents 字段，列出读这个目录的全部 agent
+
+# ② agent 自己的原生命令（在含探针技能的目录里跑，看名单里有没有探针）
+opencode debug skill           # 一次列出 .opencode/skills、.agents/skills、.claude/skills 三处
+gemini skills list --all       # 用户级读 ~/.agents/skills</code></pre>
+<p><b>推论</b>：给 registry 里「没有目录」的 agent 判「不支持」容易判错——它的技能可能就在 <code>.agents/skills</code> 里。逐 agent 的目录、证据等级与判据命令见 <code>README.md</code>「支持矩阵」；<b>本文件不重复那份清单</b>，两处各存一份必然漂移。</p>
+<p>⚠️ 反过来的坑：目录对了也未必读得到——<code>.agents/skills</code> 同样可能<b>有门</b>。<code>gemini</code> 的项目级除了工作区信任（<code>~/.gemini/trustedfolders.json</code>），还要每个技能按内容 hash 确认（<code>~/.gemini/acknowledgments/agents.json</code>，源码 <code>getAcknowledgedAgentsService()</code> / <code>isAcknowledged(projectRoot, name, hash)</code>），且 <code>gemini skills list</code> 不认 <code>--skip-trust</code>（实测报 <code>Unknown arguments: skip-trust</code>）。</p>
+<h2 id="s24-两个已退役的命令">两个已退役的命令</h2>
 <p><code>coordinator-start</code> / <code>coordinator-stop</code> <b>不再有副作用</b>，调用只会返回一句提示（“改用 Run / Task / worker-start 那套基元”）。看到别人（或旧文档）叫你用它们，直接跳过。</p>
 <hr>
-<h1 id="s24-维护">维护</h1>
+<h1 id="s25-维护">维护</h1>
 <p>改<b>任意一份</b>后固定做三步：</p>
 <ol><li><b>全局搜旧说法</b>：改了什么词，<code>grep</code> 整个文件确认别处没有旧说法</li><li><b>数一遍数量词</b>：标题写「四条 / 两种 / 9 个」，对着内容数一遍</li><li><b>改一处就同步全部</b>。权威清单就是这一句，别处一律引用它、不要各自枚举： <b><code>orca-map.md</code> / <code>orca-panorama.html</code> / <code>orca-workflow.html</code> / <code>QUIZ.md</code> / <code>README.md</code> / <code>skills/orca-map</code> / <code>skills/dispatch-worker</code>（外加 <code>MEMORY.md</code> 里对应的那一行）</b></li></ol>
 <p>这三条不是形式——前两轮自查 13 处错里 6 处源于漏做（一处改了别处没改、标题「看这四条」实际 6 行），第三次是同步清单本身被抄漏。</p>

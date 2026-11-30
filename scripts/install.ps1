@@ -6,7 +6,7 @@
 #   .\scripts\install.ps1 -BotName "my-bot" -GlobalSkills   # 该 agent 没有项目级技能目录时，改它的用户级目录
 # 不传 -BotName 时会列出可选的 bot 目录。
 #
-# 第 5/5 步按 bot.json 里的 agent 分派：技能落到「那个 agent 会读的目录」，门槛（目前只有 pi 有）顺手登记，
+# 第 5/5 步按 bot.json 里的 agent 分派：技能落到「那个 agent 会读的目录」；本包能登记的门只有 pi 一道，
 # 并且每次都打印「哪部分是实测、哪部分未核」。agent 对照表见 README 的「支持矩阵」。
 
 param(
@@ -82,10 +82,16 @@ Write-Host "== 5/5 让技能真的进会话（按 bot 的 agent 分派）" -Fore
 #      仓库级 .codex/.cursor/.github/.qoder/.opencode/.prime/agent 这几条。
 #      ⚠ B 只证明「Orca 会去这里扫」，**不证明「那个 agent 会读这里」**——后者要装了它才测得出来。
 #
-# 证据等级（脚本每次都打印它）：
-#   实测 = 本包在真机跑过对照实验：pi 1.6.1、Claude Code 2.1.332
-#   未核 = 只有 A/B 的源码依据，没跑过；也不知道它有没有 pi 那种「项目信任门」
-#   无   = A 说两级目录都是 null、B 里也没有它 → 本包不替它建链接（建了没人读，那叫假装支持）
+# 证据等级（脚本每次都打印它）。三类依据，可信度递减：
+#   实测 = 在该 agent 自己的 CLI 上跑「能列出技能清单」的原生命令，名单里看到探针技能。
+#          判据只用原生命令，不靠问模型（问模型会拒答或答错，这条路已证伪）。
+#          已实测：pi / claude / codex / opencode / copilot / cline / gemini
+#   未核 = 只有以下两类之一，没跑过「列出清单」：
+#          ㈡ agent 自身源码：它自己的 bundle / 二进制里出现 <目录>/skills 字面量
+#             （只证明「它会读这里」，不证明「放进去真读到了」）
+#          ㈢ Orca 依据：registry 的 globalSegments/workspaceSegments，或扫描根的 home-* 项
+#   无   = A 说两级目录都是 null、B 里也没有它、agent 自身源码里也没有 → 本包不替它建链接
+#          （建了没人读，那叫假装支持）
 #
 # 这张表与 README「支持矩阵」是同一张表，改一处要同时改另一处（脚本读不了 README）。
 function New-AgentPlan {
@@ -94,33 +100,35 @@ function New-AgentPlan {
 }
 
 $Plans = [ordered]@{}
-# —— 组 A：实测（本包真跑过）———————————————————————————————————————————————
-$Plans['pi']         = New-AgentPlan -Ws @('.agents/skills')     -Gl @()                          -Gate 'pi-trust'  -Evidence '实测' -Note 'pi 读 <cwd>/.agents/skills，但把它当「需要项目信任」的资源'
-$Plans['claude']     = New-AgentPlan -Ws @('.claude/skills')     -Gl @()                          -Gate 'none'      -Evidence '实测' -Note '非交互 -p 下也注入项目级 .claude/skills，没有信任门'
-# —— 组 B：有目录（源码依据），未实测 ————————————————————————————————————————————
-$Plans['codex']      = New-AgentPlan -Ws @('.codex/skills')      -Gl @('.codex/skills')           -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B'
-$Plans['cursor']     = New-AgentPlan -Ws @('.cursor/skills')     -Gl @('.cursor/skills')          -Gate 'unknown'   -Evidence '未核' -Note 'registry 只有用户级，项目级 .cursor/skills 来自扫描根 B'
-$Plans['droid']      = New-AgentPlan -Ws @('.factory/skills')    -Gl @('.factory/skills')         -Gate 'unknown'   -Evidence '未核' -Note 'registry workspaceSegments = .factory/skills'
-$Plans['continue']   = New-AgentPlan -Ws @('.continue/skills')   -Gl @('.continue/skills')        -Gate 'unknown'   -Evidence '未核' -Note 'registry workspaceSegments = .continue/skills'
-$Plans['trae']       = New-AgentPlan -Ws @('.trae/skills')       -Gl @('.trae-cn/skills')         -Gate 'unknown'   -Evidence '未核' -Note '用户级叫 .trae-cn、项目级叫 .trae，两级不同名'
-$Plans['grok']       = New-AgentPlan -Ws @('.grok/skills')       -Gl @('.grok/skills')            -Gate 'unknown'   -Evidence '未核' -Note 'registry 有 homeEnv = GROK_HOME'
-$Plans['aug']        = New-AgentPlan -Ws @('.augment/skills')    -Gl @('.augment/skills')         -Gate 'unknown'   -Evidence '未核' -Note 'registry workspaceSegments = .augment/skills'
-$Plans['muse']       = New-AgentPlan -Ws @()                     -Gl @('.config/muse/skills')     -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B'
-$Plans['zcode']      = New-AgentPlan -Ws @()                     -Gl @('.zcode/skills')           -Gate 'unknown'   -Evidence '未核' -Note 'registry 只有用户级'
-$Plans['codebuddy']  = New-AgentPlan -Ws @('.codebuddy/skills')  -Gl @('.codebuddy/skills')       -Gate 'unknown'   -Evidence '未核' -Note 'registry workspaceSegments = .codebuddy/skills'
-$Plans['kiro']       = New-AgentPlan -Ws @('.kiro/skills')       -Gl @('.kiro/skills')            -Gate 'unknown'   -Evidence '未核' -Note 'registry 有 homeEnv = KIRO_HOME'
-$Plans['antigravity']= New-AgentPlan -Ws @()                     -Gl @('.gemini/config/skills')   -Gate 'unknown'   -Evidence '未核' -Note 'registry 只有用户级；扫描根 B 另扫 .gemini/skills 与 .gemini/antigravity-cli/skills'
-$Plans['openclaude'] = New-AgentPlan -Ws @('.openclaude/skills') -Gl @('.openclaude/skills')      -Gate 'unknown'   -Evidence '未核' -Note 'registry 有 homeEnv = OPENCLAUDE_CONFIG_DIR'
-$Plans['opencode']   = New-AgentPlan -Ws @('.opencode/skills')   -Gl @('.config/opencode/skills') -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B；本机 opencode 1.19.6 的 --help 里没有 skills 子命令'
-$Plans['copilot']    = New-AgentPlan -Ws @('.github/skills')     -Gl @('.copilot/skills')         -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B'
-$Plans['omp']        = New-AgentPlan -Ws @()                     -Gl @('.omp/agent/skills')       -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B'
-$Plans['prime-agent']= New-AgentPlan -Ws @('.prime/agent/skills')-Gl @('.prime/agent/skills')    -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B'
-$Plans['qoder']      = New-AgentPlan -Ws @('.qoder/skills')      -Gl @('.qoder/skills')           -Gate 'unknown'   -Evidence '未核' -Note 'registry 两级都是 null，目录来自扫描根 B'
-# —— 组 C：无目录依据（A 两级 null 且 B 里没有）→ 不建链接，只留兜底 ————————————————————
+# —— 组 A：实测（在该 agent 自己的 CLI 上列出过探针技能）————————————————————————
+$Plans['pi']         = New-AgentPlan -Ws @('.agents/skills')     -Gl @()                          -Gate 'pi-trust'  -Evidence '实测' -Note '实测：pi -p 能列出 .agents/skills 里的探针；有信任门，登记在 ~/.pi/agent/trust.json'
+$Plans['claude']     = New-AgentPlan -Ws @('.claude/skills')     -Gl @()                          -Gate 'none'      -Evidence '实测' -Note '实测：会话记录里可见 - orca-map:；非交互 -p 也注入项目级 .claude/skills，无门'
+$Plans['codex']      = New-AgentPlan -Ws @('.codex/skills')      -Gl @('.codex/skills')           -Gate 'none'      -Evidence '实测' -Note '实测：codex debug prompt-input 同时列出 .agents/skills 与 .codex/skills 两处探针；无门'
+$Plans['opencode']   = New-AgentPlan -Ws @('.opencode/skills')   -Gl @('.config/opencode/skills') -Gate 'none'      -Evidence '实测' -Note '实测：opencode debug skill 列出 .opencode/skills、.agents/skills、.claude/skills 三处探针；无门'
+$Plans['copilot']    = New-AgentPlan -Ws @('.github/skills')     -Gl @('.copilot/skills')         -Gate 'none'      -Evidence '实测' -Note '实测：copilot skill list 的 Project skills 列出 .github/skills、.agents/skills、.claude/skills；无门'
+$Plans['cline']      = New-AgentPlan -Ws @('.agents/skills')     -Gl @()                          -Gate 'none'      -Evidence '实测' -Note '实测：cline skill list；cline.exe 自身也含 /.agents/skills 与 /.claude/skills 字面量，无门'
+# —— 组 B：有目录依据，未实测 ————————————————————————————————————————————————
+$Plans['cursor']     = New-AgentPlan -Ws @('.cursor/skills')     -Gl @('.cursor/skills')          -Gate 'unknown'   -Evidence '未核' -Note 'Cursor IDE 二进制含 .cursor/skills、.agents/skills、.claude/skills；cursor-agent 无 Windows 版（官方安装脚本只认 linux/darwin）'
+$Plans['droid']      = New-AgentPlan -Ws @('.factory/skills')    -Gl @('.factory/skills')         -Gate 'unknown'   -Evidence '未核' -Note 'droid 1.23.0 有 --disable-builtin-skills，二进制含 .factory/skills 与 .claude/skills；无 list 子命令，droid doctor 报 Not logged in'
+$Plans['continue']   = New-AgentPlan -Ws @('.continue/skills')   -Gl @('.continue/skills')        -Gate 'unknown'   -Evidence '未核' -Note '@continuedev/cli 的 bin 叫 cn（不叫 continue）；cn 无 skill 子命令；bundle 含 .continue/skills 与 .claude/skills'
+$Plans['trae']       = New-AgentPlan -Ws @('.trae/skills')       -Gl @('.trae-cn/skills')         -Gate 'unknown'   -Evidence '未核' -Note 'Trae IDE 已装，bundle 有 ExtHostChatSkills，但未找到 .trae/skills 路径；用户级 .trae-cn 未核；两级不同名'
+$Plans['grok']       = New-AgentPlan -Ws @('.grok/skills')       -Gl @('.grok/skills')            -Gate 'unknown'   -Evidence '未核' -Note '本机未安装 grok CLI，无命令可验；registry 有 homeEnv = GROK_HOME'
+$Plans['aug']        = New-AgentPlan -Ws @('.augment/skills')    -Gl @('.augment/skills')         -Gate 'unknown'   -Evidence '未核' -Note 'auggie 1.2.3 每个命令都停在授权（No API key found）；--help 有 --skill/--no-skills；bundle 含 .augment/skills 与 .agents/skills'
+$Plans['muse']       = New-AgentPlan -Ws @()                     -Gl @('.config/muse/skills')     -Gate 'unknown'   -Evidence '未核' -Note '本机未安装，无 CLI 可验；目录来自 Orca 扫描根 B'
+$Plans['zcode']      = New-AgentPlan -Ws @()                     -Gl @('.zcode/skills')           -Gate 'unknown'   -Evidence '未核' -Note '本机未安装，无 CLI 可验；registry 只有用户级'
+$Plans['codebuddy']  = New-AgentPlan -Ws @('.codebuddy/skills')  -Gl @('.codebuddy/skills')       -Gate 'unknown'   -Evidence '未核' -Note 'codebuddy 2.187.0 每个命令都停在授权（Authentication required）；bundle 含 .codebuddy/skills、.claude/skills、.agents/skills'
+$Plans['kiro']       = New-AgentPlan -Ws @('.kiro/skills')       -Gl @('.kiro/skills')            -Gate 'unknown'   -Evidence '未核' -Note 'Kiro IDE 1.4.154 只有 GUI 启动器（kiro.exe [options] [paths]），无 headless 子命令；app 含 .kiro/skills、.agents/skills、.claude/skills'
+$Plans['antigravity']= New-AgentPlan -Ws @()                     -Gl @('.gemini/config/skills')   -Gate 'unknown'   -Evidence '未核' -Note 'Antigravity IDE 已装；app 同时含 .gemini/config/skills、.gemini/skills、.agents/skills、.claude/skills，registry 只登记了 .gemini/config/skills'
+$Plans['openclaude'] = New-AgentPlan -Ws @('.openclaude/skills') -Gl @('.openclaude/skills')      -Gate 'unknown'   -Evidence '未核' -Note '本机未安装，无 CLI 可验；registry 有 homeEnv = OPENCLAUDE_CONFIG_DIR'
+$Plans['omp']        = New-AgentPlan -Ws @()                     -Gl @('.omp/agent/skills')       -Gate 'unknown'   -Evidence '未核' -Note '本机未安装，无 CLI 可验；目录来自 Orca 扫描根 B'
+$Plans['prime-agent']= New-AgentPlan -Ws @('.prime/agent/skills')-Gl @('.prime/agent/skills')    -Gate 'unknown'   -Evidence '未核' -Note '本机未安装，无 CLI 可验；目录来自 Orca 扫描根 B'
+$Plans['qoder']      = New-AgentPlan -Ws @('.qoder/skills')      -Gl @('.qoder/skills')           -Gate 'unknown'   -Evidence '未核' -Note 'Qoder IDE 1.31.1 只有 GUI 启动器；app 含 .qoder/skills、.agents/skills、.claude/skills'
+$Plans['amp']        = New-AgentPlan -Ws @()                     -Gl @()                          -Gate 'unknown'   -Evidence '未核' -Note 'amp skill list 存在，但直接进 device 登录流程，卡在授权；open skills 标准把 .agents/skills 映射给 Amp'
+# —— 组 C：无目录依据（A 两级 null、B 里没有、agent 自身源码也没有）→ 不建链接 ——————————
 foreach ($id in @('autohand','goose','crush','command-code','mistral-vibe','qwen-code','rovo','openclaw',
-                  'devin','amp','kilo','cline','kimi','opencode2','mimo-code','qoder-cn','codebuff',
+                  'devin','kilo','kimi','opencode2','mimo-code','qoder-cn','codebuff',
                   'freebuff','ante','jcode','dsh')) {
-    $Plans[$id] = New-AgentPlan -Ws @() -Gl @() -Gate 'unknown' -Evidence '无' -Note 'Orca 的 registry 与扫描根里都没有它的技能目录'
+    $Plans[$id] = New-AgentPlan -Ws @() -Gl @() -Gate 'unknown' -Evidence '无' -Note 'Orca registry、扫描根、agent 自身源码里都没有它的技能目录'
 }
 
 # 用户级目录会被这几个 agent 的环境变量改写（registry 的 homeEnv 字段）
@@ -140,7 +148,7 @@ $AgentGuessed = $false
 if (-not $AgentName) { $AgentName = "pi"; $AgentGuessed = $true }
 
 if ($AgentGuessed) {
-    Write-Host "   agent = pi（bot.json 里没写 agent，本脚本按 pi 处理：pi 是本包唯一实测过加载路径的 agent）" -ForegroundColor Yellow
+    Write-Host "   agent = pi（bot.json 里没写 agent，本脚本按 pi 处理：pi 是本包实测过加载路径的 agent 之一）" -ForegroundColor Yellow
     Write-Host "           不是 pi 就把 bot.json 的 agent 补上再跑一次，别按 pi 的结论验收。" -ForegroundColor DarkGray
 } else {
     Write-Host "   agent = $AgentName（来源：$BotJson）"
@@ -206,7 +214,10 @@ foreach ($t in $Targets) {
     }
 }
 
-# ── 门槛：放进去 ≠ 会被读到。已知的门只有 pi 一道 ────────────────────────────
+# ── 门槛：放进去 ≠ 会被读到。本包能登记的只有 pi 一道 ————————————————————————
+# 另有一类门本包登记不了：gemini 的项目级技能要「工作区信任 + 每个技能按内容 hash 确认」
+# （~/.gemini/trustedfolders.json 与 ~/.gemini/acknowledgments/agents.json）。
+# gemini 不在 Orca 的 skill-install registry 里，本脚本不负责它；写在这里是为了别把「有门」说成「没门」。
 $TrustPath = Join-Path $HOME ".pi\agent\trust.json"
 $GateResult = ""
 if ($Plan.Ws.Count -eq 0 -and $Plan.Gl.Count -eq 0) {
@@ -261,7 +272,9 @@ if ($Plan.Ws.Count -eq 0 -and $Plan.Gl.Count -eq 0) {
         Write-Host "   pi 信任：已写入并回读（$($back.PSObject.Properties.Name.Count) 条）" -ForegroundColor Green
     }
 } elseif ($Plan.Gate -eq 'none') {
-    Write-Host "   门槛：不用登记。实测（Claude Code 2.1.332）：非交互 -p 也会注入项目级 .claude/skills，没有 pi 那道门。" -ForegroundColor Green
+    # 这几个 agent 都实测过「无门」：Claude Code 看会话记录、codex 用 codex debug prompt-input、
+    # opencode 用 opencode debug skill、copilot 用 copilot skill list、cline 用 cline skill list。
+    Write-Host "   门槛：不用登记。$AgentName 实测过没有 pi 那道项目信任门（判据命令见 README 支持矩阵）。" -ForegroundColor Green
     $GateResult = "无需登记（实测）"
 } else {
     Write-Host "   门槛：未核。本包不知道 $AgentName 有没有 pi 那种「项目信任」门。" -ForegroundColor Yellow

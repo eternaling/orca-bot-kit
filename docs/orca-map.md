@@ -316,6 +316,25 @@ worker 停下等人类回答时是 **healthy，不是失败**。该回答就回�
 - **`worker-list` 默认只看当前绑定的 Run**（原文 `Without --run the list is scoped to the Run bound to the calling terminal`），最多 100 条。所以「我只有 12 个 worker」很可能只是这个 Run 里 12 个。
 - **`inbox` 不传 `--terminal` / `--run` 就是整台 Orca 的全部邮箱**，范围大得多。
 
+## `.agents/skills` 是跨 agent 的通用技能目录（不是某个 agent 专用）
+
+一个 agent 读哪个技能目录，**不能只看 Orca 的 provider registry** —— registry 里 `globalSegments` / `workspaceSegments` 是 `null` 的 agent，也可能照样读技能。`.agents/skills` 就是这样一处：它是**多个 agent 共用的约定目录**，不是某个 agent 的私有目录。所以「registry 里没给它登记目录」推不出「它不支持技能」。
+
+两条能当场复核的依据（都不靠问模型；问模型会拒答或答错，这条路已证伪）：
+
+```bash
+# ① 跨 agent 规范：open skills CLI 直接给出「目录 → 读它的 agent」映射
+cline skill list --json        # 每个技能带 agents 字段，列出读这个目录的全部 agent
+
+# ② agent 自己的原生命令（在含探针技能的目录里跑，看名单里有没有探针）
+opencode debug skill           # 一次列出 .opencode/skills、.agents/skills、.claude/skills 三处
+gemini skills list --all       # 用户级读 ~/.agents/skills
+```
+
+**推论**：给 registry 里「没有目录」的 agent 判「不支持」容易判错——它的技能可能就在 `.agents/skills` 里。逐 agent 的目录、证据等级与判据命令见 `README.md`「支持矩阵」；**本文件不重复那份清单**，两处各存一份必然漂移。
+
+⚠️ 反过来的坑：目录对了也未必读得到——`.agents/skills` 同样可能**有门**。`gemini` 的项目级除了工作区信任（`~/.gemini/trustedfolders.json`），还要每个技能按内容 hash 确认（`~/.gemini/acknowledgments/agents.json`，源码 `getAcknowledgedAgentsService()` / `isAcknowledged(projectRoot, name, hash)`），且 `gemini skills list` 不认 `--skip-trust`（实测报 `Unknown arguments: skip-trust`）。
+
 ## 两个已退役的命令
 
 `coordinator-start` / `coordinator-stop` **不再有副作用**，调用只会返回一句提示（“改用 Run / Task / worker-start 那套基元”）。看到别人（或旧文档）叫你用它们，直接跳过。
