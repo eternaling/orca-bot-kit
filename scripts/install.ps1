@@ -13,7 +13,8 @@ param(
     [string]$BotName,
     [string]$DocsDir = "$HOME\.orca\docs\orca-map",
     [switch]$SkipPiTrust,
-    [switch]$GlobalSkills
+    [switch]$GlobalSkills,
+    [switch]$SkipSelfTestKey
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,7 +33,7 @@ if (-not (Test-Path $BotDir)) {
     Write-Error "找不到 bot 目录：$BotDir"
 }
 
-Write-Host "== 1/4 事实源与浏览图 -> $DocsDir" -ForegroundColor Cyan
+Write-Host "== 1/5 事实源与浏览图 -> $DocsDir" -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $DocsDir | Out-Null
 # 注意：刻意不拷 docs\README.md —— 它是仓库里的目录索引，拷过去就成了一份没人校验、会静默过期的副本（v1.11.0 的决定）
 foreach ($f in @("orca-map.md","orca-map.html","orca-panorama.html","orca-workflow.html","QUIZ.md")) {
@@ -47,7 +48,7 @@ if (Test-Path (Join-Path $Repo "docs\reviews")) {
     Write-Host "     （历史评审记录，不是判据；可能含过期数字与已被推翻的结论，事实一律看 orca-map.md）" -ForegroundColor DarkGray
 }
 
-Write-Host "== 2/4 技能 -> $BotDir\skills" -ForegroundColor Cyan
+Write-Host "== 2/5 技能 -> $BotDir\skills" -ForegroundColor Cyan
 foreach ($s in @("orca-map","dispatch-worker")) {
     $dst = Join-Path $BotDir "skills\$s"
     New-Item -ItemType Directory -Force -Path $dst | Out-Null
@@ -55,13 +56,19 @@ foreach ($s in @("orca-map","dispatch-worker")) {
     Write-Host "   skills\$s\SKILL.md"
 }
 
-Write-Host "== 3/4 自测判据 -> $BotDir\memory" -ForegroundColor Cyan
+Write-Host "== 3/5 自测判据 -> $BotDir\memory" -ForegroundColor Cyan
 $mem = Join-Path $BotDir "memory"
 New-Item -ItemType Directory -Force -Path $mem | Out-Null
-Copy-Item (Join-Path $Repo "templates\self-test-key.md") $mem -Force
-Write-Host "   memory\self-test-key.md"
+if ($SkipSelfTestKey) {
+    # 答案册可被 bot 自己读走——自测就先别放进去，答完再放（README「自测」一节有具体做法）
+    Write-Host "   跳过（-SkipSelfTestKey）：不装答案册。自测先去仓库看 templates\self-test-key.md，答完再放回 $mem" -ForegroundColor Yellow
+} else {
+    Copy-Item (Join-Path $Repo "templates\self-test-key.md") $mem -Force
+    Write-Host "   memory\self-test-key.md"
+    Write-Host "     （答题前别让它读这个文件：它会为了答对而去读。自测时用 -SkipSelfTestKey 或先把它挑走）" -ForegroundColor DarkGray
+}
 
-Write-Host "== 4/4 判分标准总口径 -> $BotDir\standards" -ForegroundColor Cyan
+Write-Host "== 4/5 判分标准总口径 -> $BotDir\standards" -ForegroundColor Cyan
 # skills/dispatch-worker 里写着「总口径见 standards/grading.md」——不装它，技能里那句就是死链
 $std = Join-Path $BotDir "standards"
 New-Item -ItemType Directory -Force -Path $std | Out-Null
@@ -243,33 +250,38 @@ if ($Plan.Ws.Count -eq 0 -and $Plan.Gl.Count -eq 0) {
                 catch { throw "$TrustPath 不是合法 JSON，先修好它再装（脚本不替你猜）" }
                 foreach ($p in $existing.PSObject.Properties) { $entries[$p.Name] = $p.Value }
             }
-            $bak = "$TrustPath.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-            Copy-Item $TrustPath $bak -Force
-            Write-Host "   备份：$bak"
         } else {
             New-Item -ItemType Directory -Force -Path (Split-Path $TrustPath) | Out-Null
         }
 
-        if ($entries.Contains($BotDir)) {
-            Write-Host "   pi 信任：已有 $BotDir = $($entries[$BotDir])（未改）"
+        # 只在真会改动 trust.json 时才备份（之前每次安装都写一份内容相同的 .bak，堆垃圾）
+        if ($entries.Contains($BotDir) -and $entries[$BotDir] -eq $true) {
+            Write-Host "   pi 信任：已有 $BotDir = true（未改，不备份、不重写）"
             $GateResult = "trust.json 里已有这条（未改，实测过的加载路径）"
         } else {
+            $added = -not $entries.Contains($BotDir)
             $entries[$BotDir] = $true
-            Write-Host "   pi 信任：新增 $BotDir = true"
+            if (Test-Path $TrustPath) {
+                $bak = "$TrustPath.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+                Copy-Item $TrustPath $bak -Force
+                Write-Host "   备份：$bak"
+            }
+            if ($added) { Write-Host "   pi 信任：新增 $BotDir = true" }
+            else { Write-Host "   pi 信任：把 $BotDir 的值改成 true（原为 $($entries[$BotDir])）" }
+
+            # Windows PowerShell 5.1 的 Set-Content -Encoding UTF8 会写 BOM，pi 读这份 JSON 会整份解析失败；
+            # 必须用 .NET 显式写无 BOM 的 UTF-8。ConvertTo-Json 输出 CRLF，统一成 LF，跟 pi 自己写的一致。
+            $json = (($entries | ConvertTo-Json -Depth 3) -replace "`r`n", "`n") + "`n"
+            $utf8 = New-Object System.Text.UTF8Encoding($false)
+            [System.IO.File]::WriteAllText($TrustPath, $json, $utf8)
+
+            $back = (Get-Content $TrustPath -Raw) | ConvertFrom-Json
+            if ($back.PSObject.Properties.Name -notcontains $BotDir) {
+                throw "登记后回读不到 $BotDir，trust.json 可能没写成：$TrustPath"
+            }
+            Write-Host "   pi 信任：已写入并回读（$($back.PSObject.Properties.Name.Count) 条）" -ForegroundColor Green
             $GateResult = "已写进 trust.json（实测：不写就静默不加载）"
         }
-
-        # Windows PowerShell 5.1 的 Set-Content -Encoding UTF8 会写 BOM，pi 读这份 JSON 会整份解析失败；
-        # 必须用 .NET 显式写无 BOM 的 UTF-8。ConvertTo-Json 输出 CRLF，统一成 LF，跟 pi 自己写的一致。
-        $json = (($entries | ConvertTo-Json -Depth 3) -replace "`r`n", "`n") + "`n"
-        $utf8 = New-Object System.Text.UTF8Encoding($false)
-        [System.IO.File]::WriteAllText($TrustPath, $json, $utf8)
-
-        $back = (Get-Content $TrustPath -Raw) | ConvertFrom-Json
-        if ($back.PSObject.Properties.Name -notcontains $BotDir) {
-            throw "登记后回读不到 $BotDir，trust.json 可能没写成：$TrustPath"
-        }
-        Write-Host "   pi 信任：已写入并回读（$($back.PSObject.Properties.Name.Count) 条）" -ForegroundColor Green
     }
 } elseif ($Plan.Gate -eq 'none') {
     # 这几个 agent 都实测过「无门」：Claude Code 看会话记录、codex 用 codex debug prompt-input、

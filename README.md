@@ -1,6 +1,6 @@
 # orca-bot-kit
 
-**包版本 `4.3.0`** · **判据核对基准 Orca `1.4.282`**（判据最后一次逐条核过 Orca 的版本） · **当前对账版本 `1.4.282`**（`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比） · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
+**包版本 `4.4.0`** · **判据核对基准 Orca `1.4.282`**（判据最后一次逐条核过 Orca 的版本） · **当前对账版本 `1.4.282`**（`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比） · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
 
 **给 Orca bot 用的调优包。** 装到 bot 身上之后，它就知道活该怎么派、worker 该怎么看、哪些说法是错的。
 
@@ -26,10 +26,10 @@
 
 | 事实 | 值 | 依据 |
 | --- | --- | --- |
-| 包版本 | `4.3.0` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
+| 包版本 | `4.4.0` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
 | 判据核对基准 / 对账版本 | Orca `1.4.282` | `docs/README.md`、`scripts/build-html.js` 页头、`orca-baseline.txt`；`orca --version` 现查同值 |
-| docs 几份 | **五份** | `scripts/install.ps1` 第 1/4 步的拷贝清单 |
-| 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | 同上，1/4–4/4 共四步；第 5/5 步只按 agent 建链接 + 登记门槛，不拷内容（v4.1.0） |
+| docs 几份 | **五份** | `scripts/install.ps1` 第 1/5 步的拷贝清单 |
+| 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | 同上，1/5–4/5 是内容四步，第 5/5 步只按 agent 建链接 + 登记门槛，不拷内容（v4.1.0） |
 | Orca registry 里的 agent 几个 | **41 个** | `skill-install-providers-*.js` 的 `Object.freeze([...])`；下面「支持矩阵」逐行列出，`install.ps1` 的 `$Plans` 是同一张表 |
 | 其中本包实测了几种加载路径 | **6 个**（`pi` / `claude` / `codex` / `opencode` / `copilot` / `cline`）；16 个「未核」、19 个「无目录」 | 6+16+19=41。「实测」= 真机跑过对照实验并给出判据命令（逐个见「支持矩阵」），其余只有 Orca 源码依据 |
 | 自测几题 | **23 题**（编号 1–23 连续） | `docs/QUIZ.md` 标题「23 问」与正文「**共 23 题**」 |
@@ -102,9 +102,17 @@ cp standards/grading.md "$BOT/standards/"
 # 5) 让技能真的进会话（install.ps1 按 bot 的 agent 自动做；手动装要自己来）
 #    5a) 建链接：把 skills/<name> 链到「你的 agent 会读的目录」（逐 agent 路径见下面「支持矩阵」）。
 #        pi 读 .agents/skills，claude 读 .claude/skills，其余照表来。
-#        Windows 用 junction（别用 copy：复制不随源头更新）：
-#          cmd /c mklink /J "$BOT\.agents\skills\orca-map"        "$BOT\skills\orca-map"
-#          cmd /c mklink /J "$BOT\.agents\skills\dispatch-worker" "$BOT\skills\dispatch-worker"
+#        Windows 用 junction（别用 copy：复制不随源头更新）。⚠️ 别用 `cmd /c mklink`
+#        —— 在 Git Bash 里它既吃 POSIX 路径、又因为父目录不会自动建而失败，而且**退出码仍是 0**，
+#        看起来像成功。用 PowerShell 建（父目录不存在它自己建）：
+#          $B = "C:\Users\<你>\.orca\bots\<你的 bot 目录>"
+#          foreach ($s in "orca-map","dispatch-worker") {
+#            $p = Join-Path "$B\.agents\skills" $s
+#            New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null
+#            if (-not (Test-Path $p)) { New-Item -ItemType Junction -Path $p -Target (Join-Path "$B\skills" $s) | Out-Null }
+#          }
+#        macOS / Linux 用 ln -s（父目录先建）：
+#          mkdir -p "$BOT/.agents/skills" && ln -sfn "$BOT/skills/orca-map" "$BOT/.agents/skills/orca-map"
 #    5b) 登记门槛 —— 只有 pi 有这道门：它把 <bot 家目录>/.agents/skills 当「需要项目信任」的资源，
 #        不在 trust 里就不加载，且不报错。~/.pi/agent/trust.json 里加一条
 #        （路径用双反斜杠；已有条目不要删）：
@@ -302,6 +310,24 @@ orca orchestration worker-start 里，--item 和 --on 能一起用吗？请回�
 ## 自测（23 题，怎么知道你真学会了）
 
 `docs/QUIZ.md` 共 **23 题**，覆盖四组概念、调度链、主路 8 步、三条岔路、几个必错的参数陷阱。**这个文件里只有题目，答案不在里面。**
+
+### 先解决「它会偷看答案」这件事
+
+答案册 `memory/self-test-key.md` 就装在 bot 家目录里，而 bot 为了答对**真的会去读它**——实测发生过：一轮自测里有过一次是这样答对的，分数不作数。
+
+技术上没法强制它不看（它读得到整个家目录），能做的是**让它没得看**：
+
+```bash
+# 装的时候就不放答案册
+.\scripts\install.ps1 -BotName "my-bot" -SkipSelfTestKey
+
+# 已经装了：自测前先挪走，答完再放回来
+mv ~/.orca/bots/<你的 bot 目录>/memory/self-test-key.md /tmp/key-offline.md
+# …让它答题，答案写到 memory/self-test-answers-YYYYMMDD.md…
+mv /tmp/key-offline.md ~/.orca/bots/<你的 bot 目录>/memory/self-test-key.md
+```
+
+判分**由你（人或另一个 bot）拿着答案册来做**，不要让它自己判自己。它的答案文件里如果出现「和判据一字不差」的措辞，先怀疑它读过答案，再决定这轮分数算不算。
 
 **判分标准**（与 QUIZ 前言、判据第二部分同一份；这段由 `standards/grading.md` 生成，改那边再同步）：
 
