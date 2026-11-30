@@ -1,0 +1,43 @@
+name: checks
+
+# 只跑「仓库自洽」类的检查。
+#
+# ⚠️ 故意**不跑** scripts/drift.sh：它要调用本机的 `orca --version` / `orca agent-context`
+# 去核 21 条 CLI 原文，GitHub runner 上没有 Orca，跑了必然失败或给出假结论。
+# drift 只能在装了 Orca 的机器上手动跑，发版前必做（见 README「维护」）。
+#
+# windows-latest 跑 check.sh 需要 bash（GitHub 的 Windows runner 自带 git-bash）；
+# 同时保留 ubuntu 一份，避免只有一处环境能过却没人知道。
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: check.sh（6 项：HTML 结构 / 数量自洽 / 版本 / 生成物 / 判分标准 / 用例数）
+        run: bash scripts/check.sh
+      - name: test-check.sh（检查器的自测：14 个可守样本必须全部被抓到）
+        run: bash scripts/test-check.sh
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: check.sh
+        shell: bash
+        run: bash scripts/check.sh
+      - name: test-check.sh
+        shell: bash
+        run: bash scripts/test-check.sh

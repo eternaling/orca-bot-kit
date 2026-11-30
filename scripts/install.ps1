@@ -33,8 +33,30 @@ if (-not (Test-Path $BotDir)) {
     Write-Error "找不到 bot 目录：$BotDir"
 }
 
+# 失败时不要默默半途而废：自己记下已经落了什么、备份在哪，出错时打出来。
+# （本脚本**不回滚**已拷的文件——那要做事务，代价大于收益；但必须告诉你现在是什么状态）
+$script:DoneSteps = New-Object System.Collections.ArrayList
+$script:Backups = New-Object System.Collections.ArrayList
+function Register-Step([string]$text) { [void]$script:DoneSteps.Add($text) }
+function Register-Backup([string]$path) { [void]$script:Backups.Add($path) }
+trap {
+    Write-Host ""
+    Write-Host "✗ 安装未完成：$_" -ForegroundColor Red
+    Write-Host "  已经落了这些（**不回滚**，看清楚了再决定要不要手工拆）：" -ForegroundColor Yellow
+    if ($script:DoneSteps.Count -eq 0) { Write-Host "    （什么都还没写）" -ForegroundColor DarkGray }
+    else { foreach ($s in $script:DoneSteps) { Write-Host "    - $s" -ForegroundColor DarkGray } }
+    if ($script:Backups.Count -gt 0) {
+        Write-Host "  备份（要还原就用它拷回去）：" -ForegroundColor Yellow
+        foreach ($b in $script:Backups) { Write-Host "    - $b" -ForegroundColor DarkGray }
+    }
+    Write-Host "  bot 家目录：$BotDir" -ForegroundColor DarkGray
+    Write-Host "  docs 目录： $DocsDir" -ForegroundColor DarkGray
+    exit 1
+}
+
 Write-Host "== 1/5 事实源与浏览图 -> $DocsDir" -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $DocsDir | Out-Null
+Register-Step "docs 五份 -> $DocsDir"
 # 注意：刻意不拷 docs\README.md —— 它是仓库里的目录索引，拷过去就成了一份没人校验、会静默过期的副本（v1.11.0 的决定）
 foreach ($f in @("orca-map.md","orca-map.html","orca-panorama.html","orca-workflow.html","QUIZ.md")) {
     Copy-Item (Join-Path $Repo "docs\$f") $DocsDir -Force
@@ -55,16 +77,18 @@ foreach ($s in @("orca-map","dispatch-worker")) {
     Copy-Item (Join-Path $Repo "skills\$s\SKILL.md") $dst -Force
     Write-Host "   skills\$s\SKILL.md"
 }
+Register-Step "两个技能 -> $BotDir\skills"
 
 Write-Host "== 3/5 自测判据 -> $BotDir\memory" -ForegroundColor Cyan
 $mem = Join-Path $BotDir "memory"
 New-Item -ItemType Directory -Force -Path $mem | Out-Null
 if ($SkipSelfTestKey) {
     # 答案册可被 bot 自己读走——自测就先别放进去，答完再放（README「自测」一节有具体做法）
-    Write-Host "   跳过（-SkipSelfTestKey）：不装答案册。自测先去仓库看 templates\self-test-key.md，答完再放回 $mem" -ForegroundColor Yellow
+    Write-Host "   跳过（-SkipSelfTestKey）：不装答案册（它会为了答对去读）。仓库里仍有 templates\self-test-key.md，挡不住它看仓库，只降低概率" -ForegroundColor Yellow
 } else {
     Copy-Item (Join-Path $Repo "templates\self-test-key.md") $mem -Force
     Write-Host "   memory\self-test-key.md"
+    Register-Step "答案册 -> $mem\self-test-key.md"
     Write-Host "     （答题前别让它读这个文件：它会为了答对而去读。自测时用 -SkipSelfTestKey 或先把它挑走）" -ForegroundColor DarkGray
 }
 
@@ -74,6 +98,7 @@ $std = Join-Path $BotDir "standards"
 New-Item -ItemType Directory -Force -Path $std | Out-Null
 Copy-Item (Join-Path $Repo "standards\grading.md") $std -Force
 Write-Host "   standards\grading.md"
+Register-Step "判分标准 -> $std\grading.md"
 
 Write-Host "== 5/5 让技能真的进会话（按 bot 的 agent 分派）" -ForegroundColor Cyan
 
@@ -264,6 +289,7 @@ if ($Plan.Ws.Count -eq 0 -and $Plan.Gl.Count -eq 0) {
             if (Test-Path $TrustPath) {
                 $bak = "$TrustPath.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
                 Copy-Item $TrustPath $bak -Force
+                Register-Backup $bak
                 Write-Host "   备份：$bak"
             }
             if ($added) { Write-Host "   pi 信任：新增 $BotDir = true" }

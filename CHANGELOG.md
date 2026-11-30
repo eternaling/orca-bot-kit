@@ -26,6 +26,51 @@
 
 ---
 
+## v4.5.0 · 2026-11-30 · 补上机器自洽的最后几块：CI、README 版本守护、失败可追、自测边界
+
+v4.4.0 发布后评估出来的四项，逐一补上。判据本身没变，改的是**「错了会不会被发现」**。
+
+### 1. 加 CI：`.github/workflows/check.yml`
+
+`check.sh` 与 `test-check.sh` 在 push / PR 时自动跑（linux + windows 两份）。
+
+⚠️ **故意不跑 `drift.sh`**：它要调本机的 `orca --version` / `orca agent-context`，runner 上没有 Orca，跑了只会给出假结论。drift 仍只在装了 Orca 的机器上手动跑，发版前必做。
+
+### 2. `check.sh` 第 3 项现在也核 README 的两处版本号（**带变异样本**）
+
+原来只核 `VERSION` 与 `CHANGELOG` 首节，所以 README 页头写 `4.2.0` 而 `VERSION` 是 `4.3.0` 时照样全绿——今天漏过两次。
+
+- 新增 `scripts/mutations/readme-version.py`（改 README 页头不同步）
+- 在 `test-check.sh` 登记为第 20 个用例，跑出 `[OK] readme-version ← 正确报错`
+
+按冻结条款办：**加检查项同时交变异样本**，不是顺手加。
+
+### 3. `install.ps1` 失败时不再默默半途而废
+
+不回滚（那要事务，代价大于收益），但**必须说清现状**：`trap` 打出「已经落了这些（不回滚）」+ 每一步落到了哪个路径 + 备份在哪 + 怎么手工拆。
+
+实测：把 `trust.json` 故意写坏 → 退出码 1，并列出 docs / 两个技能 / 答案册 / 判分标准四条已落盘记录。
+
+### 4. 自测分数改成「承认局限」
+
+原来 README 暗示靠「挪走答案册」就能防偷看，但 `templates/self-test-key.md` 在仓库里，bot 有仓库读权限就照样能看——那个修法只堵住一半，自相矛盾。
+
+改成明确写清边界：
+
+- ✅ 能说明：它读过 md、能给可核依据
+- ❌ 不能说明：它记住了、下次会照做——那要在真实派活里看
+- 机器可判的验收只认两条：技能进没进会话、一句话验
+
+`-SkipSelfTestKey` 的提示语同步改成「只降低概率」，不再让人以为能防住。
+
+### 5. 记一笔历史里的 `wip` 提交
+
+`7b380fe wip: install.ps1 第 5 步按 agent 分派（半成品，未经实跑验证）` 已在公开历史里（v4.4.0 一起推的）。它是当天的中间态，**最终内容见 v4.3.0**；不改历史（要 force push，风险大于收益），只在此注明，免得后人翻到误会。
+
+### 同步
+
+`README`（用例数 19→20 / 14→15、自测节口径）、`scripts/check.sh`（第 3 项）、`scripts/test-check.sh`（第 20 个用例 + 帮助文本）、`scripts/mutations/readme-version.py`（新增）、`scripts/install.ps1`（trap + 提示语）、`.github/workflows/check.yml`（新增）、`VERSION`、`docs/orca-map.html`（重新生成）。
+
 ## v4.4.0 · 2026-11-30 · 全流程实测修 4 处：答案册会被偷看、mklink 假成功、重复备份、步号混乱
 
 两轮全流程实测（安装与加载 / 验收与维护）跑出来的，每条都带复现方式。

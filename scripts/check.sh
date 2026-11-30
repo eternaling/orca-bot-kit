@@ -113,8 +113,24 @@ s=open('CHANGELOG.md',encoding='utf-8').read()
 m=re.search(r'^##\s*v(\d+\.\d+\.\d+)',s,re.M)
 top=m.group(1) if m else None
 ok = bool(re.fullmatch(r'\d+\.\d+\.\d+',v)) and v==top
+
+# README 里有两处写死包版本：页头「**包版本 `x.y.z`**」与「关键数字」表的「| 包版本 | `x.y.z` |」。
+# 只核 VERSION 与 CHANGELOG 时，这两处写旧版本号照样全绿 —— 4.3.0/4.4.0 各漏过一次。
+r=open('README.md',encoding='utf-8').read()
+head=re.search(r'\*\*包版本 `([0-9]+\.[0-9]+\.[0-9]+)`\*\*', r)
+tab=re.search(r'\|\s*包版本\s*\|\s*`([0-9]+\.[0-9]+\.[0-9]+)`\s*\|', r)
+hv = head.group(1) if head else None
+tv = tab.group(1) if tab else None
+ok2 = hv == v and tv == v
+
 print(f"  VERSION={v!r} CHANGELOG首节={top!r} -> {'OK' if ok else '不一致（改版本时要同时改两处）'}")
-sys.exit(0 if ok else 1)
+if hv is None:
+    print("  [FAIL] README 页头找不到「**包版本 `x.y.z`**」")
+elif tv is None:
+    print("  [FAIL] README「关键数字」表找不到「| 包版本 | `x.y.z` |」")
+else:
+    print(f"  README 页头={hv!r} 关键数字表={tv!r} -> {'OK' if ok2 else '不一致（改版本时要同时改这三处）'}")
+sys.exit(0 if ok and ok2 else 1)
 PY
 [ $? -ne 0 ] && fail=1
 

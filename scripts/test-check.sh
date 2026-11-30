@@ -38,6 +38,7 @@ if [ "${1:-}" = "--list" ]; then
   echo "  17 star-residue     HTML 里留 Markdown 星号（并入 #1 后的覆盖）"
   echo "  18 version-bump     VERSION 与 CHANGELOG 首节不一致"
   echo "  19 case-count       README 写的用例数与 run_case 实际数不一致"
+  echo "  20 readme-version   README 页头/关键数字表的包版本与 VERSION 不一致"
   exit 0
 fi
 
@@ -171,6 +172,10 @@ run_case version-bump python scripts/mutations/version-bump.py
 
 # 19 用例数与实际 run_case 数不一致（原 #7 的目标：防止这个数字自己漂）
 run_case case-count python scripts/mutations/case-count.py
+
+# 20 README 页头/关键数字表的包版本与 VERSION 不一致（VERSION 与 CHANGELOG 仍一致）
+#    —— 4.3.0 与 4.4.0 各漏过一次：只核 VERSION/CHANGELOG 时，README 写旧版本号照样全绿
+run_case readme-version python scripts/mutations/readme-version.py
 
 
 echo
