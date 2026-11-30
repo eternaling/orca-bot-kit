@@ -187,7 +187,7 @@ cp standards/grading.md "$BOT/standards/"
 |---|---|---|---|
 | `gemini` | `~/.agents/skills`（用户级）+ 项目级需信任 | **实测：有门** | `gemini skills list --all` → 用户级能列出，项目级打印 `Skipping project agents due to untrusted folder` |
 
-`gemini` 的门是**两道**，本包**登记不了**：①工作区信任 `~/.gemini/trustedfolders.json`；②每个项目级技能还要按内容 hash 确认 `~/.gemini/acknowledgments/agents.json`（源码：`getAcknowledgedAgentsService()` / `isAcknowledged(projectRoot, name, hash)`）。`--skip-trust` 只对会话生效，`gemini skills list` 不认这个开关（试过，报 `Unknown arguments: skip-trust`）。
+`gemini` 的门是**两道**，本包**登记不了**：①工作区信任 `~/.gemini/trustedFolders.json`（注意源码里是 **大写 F**：`TRUSTED_FOLDERS_FILENAME = "trustedFolders.json"`）；②每个项目级技能还要按内容 hash 确认 `~/.gemini/acknowledgments/agents.json`（源码：`getAcknowledgedAgentsPath()` / `isAcknowledged(projectRoot, name, hash)`）。`--skip-trust` 只对会话生效，`gemini skills list` 不认这个开关（试过，报 `Unknown arguments: skip-trust`）。
 
 **这张表的依据只有两处，都能当场复核**（`<Orca>` = Orca 安装目录）：
 
