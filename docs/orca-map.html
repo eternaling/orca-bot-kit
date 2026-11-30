@@ -46,7 +46,7 @@
 <div class="page">
 <div class="card">
 <header class="bar">
-  <span class="badge">v4.3.0</span><span class="badge">md 指纹 6ae8463a</span>
+  <span class="badge">v4.3.0</span><span class="badge">md 指纹 5da5cfc9</span>
   <span class="badge">判据核对基准 Orca 1.4.282</span>
   <div class="gen"><b>本文件由 <code>node scripts/build-html.js</code> 生成，不要手改。</b>
   内容与 <code>docs/orca-map.md</code> 同步（指纹不一致时 <code>check.sh</code> 会失败）。
@@ -152,7 +152,7 @@ cline skill list --json        # 每个技能带 agents 字段，列出读这个
 opencode debug skill           # 一次列出 .opencode/skills、.agents/skills、.claude/skills 三处
 gemini skills list --all       # 用户级读 ~/.agents/skills</code></pre>
 <p><b>推论</b>：给 registry 里「没有目录」的 agent 判「不支持」容易判错——它的技能可能就在 <code>.agents/skills</code> 里。逐 agent 的目录、证据等级与判据命令见 <code>README.md</code>「支持矩阵」；<b>本文件不重复那份清单</b>，两处各存一份必然漂移。</p>
-<p>⚠️ 反过来的坑：目录对了也未必读得到——<code>.agents/skills</code> 同样可能<b>有门</b>。<code>gemini</code> 的项目级除了工作区信任（<code>~/.gemini/trustedfolders.json</code>），还要每个技能按内容 hash 确认（<code>~/.gemini/acknowledgments/agents.json</code>，源码 <code>getAcknowledgedAgentsService()</code> / <code>isAcknowledged(projectRoot, name, hash)</code>），且 <code>gemini skills list</code> 不认 <code>--skip-trust</code>（实测报 <code>Unknown arguments: skip-trust</code>）。</p>
+<p>⚠️ 反过来的坑：目录对了也未必读得到——<code>.agents/skills</code> 同样可能<b>有门</b>。<code>gemini</code> 的项目级除了工作区信任（<code>~/.gemini/trustedFolders.json</code>（源码 <code>TRUSTED_FOLDERS_FILENAME</code> 是<b>大写 F</b>）），还要每个技能按内容 hash 确认（<code>~/.gemini/acknowledgments/agents.json</code>，源码 <code>getAcknowledgedAgentsService()</code> / <code>isAcknowledged(projectRoot, name, hash)</code>），且 <code>gemini skills list</code> 不认 <code>--skip-trust</code>（实测报 <code>Unknown arguments: skip-trust</code>）。</p>
 <h2 id="s24-两个已退役的命令">两个已退役的命令</h2>
 <p><code>coordinator-start</code> / <code>coordinator-stop</code> <b>不再有副作用</b>，调用只会返回一句提示（“改用 Run / Task / worker-start 那套基元”）。看到别人（或旧文档）叫你用它们，直接跳过。</p>
 <hr>

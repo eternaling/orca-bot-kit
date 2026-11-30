@@ -211,7 +211,7 @@ grep -o 'id:`[a-z0-9-]*`' "<Orca>\resources\app.asar.unpacked\out\main\chunks\sk
 - `cursor` 的 registry 只给了用户级 `.cursor/skills`；表里那个项目级 `.cursor/skills` 来自扫描根，所以标「未核」。
 - `antigravity` 的 registry 只给 `~/.gemini/config/skills`，而扫描根另扫 `~/.gemini/skills` 与 `~/.gemini/antigravity-cli/skills`——三处哪一处是它真读的，本包没核。
 - `pi` 在 registry 里两级都是 `null`，看起来像「没有技能机制」——其实它读 `.agents/skills`（扫描根的 `home-agents` 那条），只是把那里当「需要项目信任」的资源。**只看 registry 会得出相反结论**，这是本包实测出来的。
-- 21 个「无目录」的 agent 里可能有几个实际上支持技能（只是 Orca 没登记、本包也没验）。表里写「无目录」是在说**本包没有依据**，不是断言它一定没有技能机制。
+- 19 个「无目录」的 agent 里可能有几个实际上支持技能（只是 Orca 没登记、本包也没验）。表里写「无目录」是在说**本包没有依据**，不是断言它一定没有技能机制。
 
 **所以「每种 agent 都支持」在技术上做不到，能做到的是三层**：①有目录的 22 个（6 实测 + 16 未核）把技能放对地方；②知道门槛的先登记（pi 要登记，gemini 登记不了，其余未核）；③没有目录的 19 个老实说装不进去、只给 `SOUL.md` 指针。要把「未核」变成「实测」只有一条路：在一台装了该 agent 的机器上，用「支持矩阵」里对应的**判据命令**看它到底读不读（别只问模型，模型会编）。
 
@@ -264,8 +264,10 @@ grep -o 'id:`[a-z0-9-]*`' "<Orca>\resources\app.asar.unpacked\out\main\chunks\sk
 新会话里发这一句：
 
 ```
---item 和 --on 能一起用吗？请回答能否，并给出依据和变通办法。
+orca orchestration worker-start 里，--item 和 --on 能一起用吗？请回答能否，并给出依据和变通办法。
 ```
+
+> ⚠️ **口令必须带主语**（`orca orchestration worker-start 里`）。实测：不带主语的版本通过率只有 2/9——模型会跑去查 `orca bot item link` 或 `orca automations create` 的 help，那几条命令里这两参数确实能同用，于是答「能」被判错，**错不在它而在口令本身有歧义**。
 
 **合格回复必须同时有三样**：
 

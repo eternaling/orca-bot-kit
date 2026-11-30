@@ -65,7 +65,7 @@
 16. **不能，会被拒。** 原文 `Creation flags (--name, --repo, --base-branch, --display-name, --comment, --setup) are rejected for current/existing worktrees.` 这六个只给 `new-child` / `new-top-level` 用。
     ⚠️ 常见错答：「习惯上都带上，反正会忽略」——是被拒，不是被忽略。
 
-17. **不是。** `state` 是 **Dispatch** 的态，取值集合是四个：`succeeded` / `stopped` / `failed` / `ready`（2026-11-26 本机实测 12 条记录里出现 `succeeded` 11 / `failed` 1；**条数会随库增长漂移，别背数字，背「四个值」这个集合**）。Task 六态是 `pending / ready / dispatched / completed / failed / blocked`——`succeeded`、`stopped` 都不在其中。（复验：`orca orchestration worker-list | grep -o 'state=[a-z]*' | sort | uniq -c`）
+17. **不是。** `state` 是 **Dispatch** 的态，取值**至少五个**：`succeeded` / `stopped` / `failed` / `ready` / **`abandoned`**（2026-11-30 本机复验：`orca orchestration worker-list | grep -o 'state=[a-z]*' | sort | uniq -c` 实测出现 `abandoned`；**条数会随库增长漂移，别背数字，背这个集合**）。Task 六态是 `pending / ready / dispatched / completed / failed / blocked`——`succeeded`、`stopped`、`abandoned` 都不在其中。⚠️ 官方未公布完整枚举，所以写「至少五个」，别写成「就是五个」。
 
 18. **不算重试，是新建一个 Task。** `--spec creates a new one`；`--retry-of` 必须配 `--task <失败的那个>`（原文 `--retry-of needs --task naming the failed Task`），且**不继承位置**（`--on` / `--worktree` 要重述），但 `--agent` / `--model` / `--effort` 会自动继承。所以只有两条路：**不动 spec 去重试**，或**放弃重试链按新 Task 派**。
     ⚠️ 常见错答：以为「改好 spec + 同一个 `--retry-of`」= 重试；实际上 `--spec` 会把它变成另一个 Task。

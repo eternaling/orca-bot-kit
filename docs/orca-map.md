@@ -333,7 +333,7 @@ gemini skills list --all       # 用户级读 ~/.agents/skills
 
 **推论**：给 registry 里「没有目录」的 agent 判「不支持」容易判错——它的技能可能就在 `.agents/skills` 里。逐 agent 的目录、证据等级与判据命令见 `README.md`「支持矩阵」；**本文件不重复那份清单**，两处各存一份必然漂移。
 
-⚠️ 反过来的坑：目录对了也未必读得到——`.agents/skills` 同样可能**有门**。`gemini` 的项目级除了工作区信任（`~/.gemini/trustedfolders.json`），还要每个技能按内容 hash 确认（`~/.gemini/acknowledgments/agents.json`，源码 `getAcknowledgedAgentsService()` / `isAcknowledged(projectRoot, name, hash)`），且 `gemini skills list` 不认 `--skip-trust`（实测报 `Unknown arguments: skip-trust`）。
+⚠️ 反过来的坑：目录对了也未必读得到——`.agents/skills` 同样可能**有门**。`gemini` 的项目级除了工作区信任（`~/.gemini/trustedFolders.json`（源码 `TRUSTED_FOLDERS_FILENAME` 是**大写 F**）），还要每个技能按内容 hash 确认（`~/.gemini/acknowledgments/agents.json`，源码 `getAcknowledgedAgentsService()` / `isAcknowledged(projectRoot, name, hash)`），且 `gemini skills list` 不认 `--skip-trust`（实测报 `Unknown arguments: skip-trust`）。
 
 ## 两个已退役的命令
 
