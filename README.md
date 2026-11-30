@@ -1,6 +1,6 @@
 # orca-bot-kit
 
-**包版本 `4.2.0`** · **判据核对基准 Orca `1.4.282`**（判据最后一次逐条核过 Orca 的版本） · **当前对账版本 `1.4.282`**（`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比） · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
+**包版本 `4.3.0`** · **判据核对基准 Orca `1.4.282`**（判据最后一次逐条核过 Orca 的版本） · **当前对账版本 `1.4.282`**（`orca-baseline.txt`，`scripts/drift.sh` 拿它跟 `orca --version` 比） · [CHANGELOG](CHANGELOG.md) · [ROADMAP](ROADMAP.md)
 
 **给 Orca bot 用的调优包。** 装到 bot 身上之后，它就知道活该怎么派、worker 该怎么看、哪些说法是错的。
 
@@ -26,12 +26,12 @@
 
 | 事实 | 值 | 依据 |
 | --- | --- | --- |
-| 包版本 | `4.2.0` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
+| 包版本 | `4.3.0` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
 | 判据核对基准 / 对账版本 | Orca `1.4.282` | `docs/README.md`、`scripts/build-html.js` 页头、`orca-baseline.txt`；`orca --version` 现查同值 |
 | docs 几份 | **五份** | `scripts/install.ps1` 第 1/4 步的拷贝清单 |
 | 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | 同上，1/4–4/4 共四步；第 5/5 步只按 agent 建链接 + 登记门槛，不拷内容（v4.1.0） |
 | Orca registry 里的 agent 几个 | **41 个** | `skill-install-providers-*.js` 的 `Object.freeze([...])`；下面「支持矩阵」逐行列出，`install.ps1` 的 `$Plans` 是同一张表 |
-| 其中本包实测了几种加载路径 | **2 个**（`pi`、`claude`）；18 个「未核」、21 个「无目录」 | 2+18+21=41。「实测」= 真机跑过对照实验，其余只有 Orca 源码依据 |
+| 其中本包实测了几种加载路径 | **6 个**（`pi` / `claude` / `codex` / `opencode` / `copilot` / `cline`）；16 个「未核」、19 个「无目录」 | 6+16+19=41。「实测」= 真机跑过对照实验并给出判据命令（逐个见「支持矩阵」），其余只有 Orca 源码依据 |
 | 自测几题 | **23 题**（编号 1–23 连续） | `docs/QUIZ.md` 标题「23 问」与正文「**共 23 题**」 |
 | `send --type` 几种 | **八种** | CLI 原文 `Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question.` |
 | Dispatch `state` 几态 | **至少五态**：`ready` / `succeeded` / `failed` / `stopped` / `abandoned` | md「三条岔路」实测（官方未公布完整枚举，以实测为准；**与 Task 六态不是一套**） |
@@ -78,7 +78,7 @@
 
 **为什么 pi 需要这道门**：pi 把 `<cwd>/.agents/skills` 当作「需要项目信任」的资源。bot 的家目录不在 trust 里、会话又没有 UI 可以问，`defaultProjectTrust` 的默认值 `ask` 就直接落到 `false`，技能被静默丢弃（不报错、不提示）。换行成「装好了但一点用没有」的坑就出在这里。
 
-> **只有 `pi` 和 `claude` 是实测的**：pi 1.6.1（三组对照：不带 `-a` / 带 `-a` / 往 `trust.json` 加一条）与 Claude Code 2.1.332（非交互 `-p` 下项目级 `.claude/skills` 照常注入，没有同类门）。其余 39 个 agent 本包**没在装了它的机器上跑过**，标「未核」或「无目录」——**别把「脚本给它建了目录」读成「它真的会读」**。
+> **实测的是 6 个**（`pi` / `claude` / `codex` / `opencode` / `copilot` / `cline`），其余 35 个（16 未核 + 19 无目录）本包**没在装了它的机器上跑过**——**别把「脚本给它建了目录」读成「它真的会读」**。逐个 agent 的判据命令与卡点见上面「支持矩阵」。
 
 **手动（任意平台）**
 
@@ -213,7 +213,7 @@ grep -o 'id:`[a-z0-9-]*`' "<Orca>\resources\app.asar.unpacked\out\main\chunks\sk
 - `pi` 在 registry 里两级都是 `null`，看起来像「没有技能机制」——其实它读 `.agents/skills`（扫描根的 `home-agents` 那条），只是把那里当「需要项目信任」的资源。**只看 registry 会得出相反结论**，这是本包实测出来的。
 - 21 个「无目录」的 agent 里可能有几个实际上支持技能（只是 Orca 没登记、本包也没验）。表里写「无目录」是在说**本包没有依据**，不是断言它一定没有技能机制。
 
-**所以「每种 agent 都支持」在技术上做不到，能做到的是三层**：①有目录的 20 个（2 实测 + 18 未核）把技能放对地方；②知道门槛的先登记（目前只有 pi 知道）；③没有目录的 21 个老实说装不进去、只给 `SOUL.md` 指针。要把「未核」变成「实测」只有一条路：在一台装了该 agent 的机器上，新开会话让它「列出你能看到的全部 skill 名字」，看名单里有没有 `orca-map` 与 `dispatch-worker`。
+**所以「每种 agent 都支持」在技术上做不到，能做到的是三层**：①有目录的 22 个（6 实测 + 16 未核）把技能放对地方；②知道门槛的先登记（pi 要登记，gemini 登记不了，其余未核）；③没有目录的 19 个老实说装不进去、只给 `SOUL.md` 指针。要把「未核」变成「实测」只有一条路：在一台装了该 agent 的机器上，用「支持矩阵」里对应的**判据命令**看它到底读不读（别只问模型，模型会编）。
 
 ---
 
@@ -239,7 +239,17 @@ grep -o 'id:`[a-z0-9-]*`' "<Orca>\resources\app.asar.unpacked\out\main\chunks\sk
 
 名单里必须有 `orca-map` 与 `dispatch-worker`。
 
-**别改问「你有 X 这个 skill 吗」。** 实测模型会答错：同一个 bot 问是/否回 `NO`，改问「列出名字」就清清楚楚列了出来；另一个直接回空。判据只能看**名单**。
+> ⚠️ **这个方法会漏报（假阴性），实测 20%–40%**：同一个已经装好的 bot，有时会凭空编出一整套**根本不在本机**的技能名（实测见过 `acp_agents` / `activity_feed` / `amazon_quick_guide` 这类，而会话注入记录里这些名字出现 **0 次**）。所以**名单里没有 ≠ 没装好**。
+> 判据：回答里出现明显不属于本机/本包的技能名 → 就是模型在编，重跑；判不准就用下面的**确定性判据**。
+>
+> **确定性判据（不信模型，直接看会话实际注入了什么）**：
+> - `pi`：`pi --mode json -p "hi"` → 输出里搜 `<name>orca-map</name>` 或 `\.agents\skills\dispatch-worker\SKILL.md`（实测 333KB 输出里有 57 处 `SKILL.md`）
+> - `claude`：`claude -p "hi"` 后看 `~/.claude/projects/<slug>/*.jsonl` 里有没有 `- orca-map:`
+> - `codex`：`codex debug prompt-input` → 搜 `orca-map/SKILL.md`
+> - `opencode`：`opencode debug skill` → 列表里看名字
+> - `copilot` / `cline`：`copilot skill list` / `cline skill list`
+
+**别改问「你有 X 这个 skill 吗」。** 实测模型会答错：同一个 bot 问是/否回 `NO`，改问「列出名字」就清清楚楚列了出来；另一个直接回空。
 
 名单里没有，**先看 `bot.json` 的 `agent` 是哪一个**——门槛因 agent 而异：
 
