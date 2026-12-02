@@ -26,6 +26,33 @@
 
 ---
 
+## v4.6.0 · 2026-11-30 · 补一道「示例与规则矛盾」的机器屏障 + 第 24 题（场地归属）
+
+起因是一次真实派活：照 `skills/dispatch-worker/SKILL.md` 的示例抄，项目活被挂到了 bot folder 下（issue #2）。当时文档里「规则说项目活要 `new-top-level`」「示例写 `--worktree new-child --repo`」，而**没有任何检查能拦住这种矛盾**——这份包最怕的「示例与规则两套说法」只能靠人眼发现。
+
+### 1. `check.sh` 新增第 7 项：示例与规则一致（禁止组合）
+
+`--worktree new-child` 与 `--repo` **同行出现即报错**（扫描 `README.md` / `AGENTS.md` / `docs/*.md` / `docs/*.html` / `skills/*/SKILL.md`）。排除 `CHANGELOG.md`（历史记录，当时是对的）与 `docs/reviews/`（历史评审）。
+
+正文里解释「这个组合为什么不行」（不写 `--worktree` 前缀）不算违规——所以写清错误用法仍能写。
+
+### 2. 变异样本 21：`forbid-newchild-repo`
+
+把 `docs/orca-workflow.html` 里正确的 `--worktree new-top-level` 改回 `new-child`，`check.sh` 必须报错。用例数 20 → 21（可守 15 → 16）。
+
+### 3. QUIZ 23 题 → 24 题（场地归属）
+
+第 24 题考「项目活该给 `--worktree` 哪个值、建完用哪个字段自查」。判据要点：`new-top-level --repo <项目>`；自查看 `orca worktree show --json` 的 **`workspaceLineage.parentWorkspaceKey`**（`null` = 归项目 / `folder:<…>` = 挂 bot folder）；`repoId` / `projectId` / `parentWorktreeId` / `lineage` 都不能当判据；挂错了用 `worktree set --no-parent` 脱开。
+
+### 4. 顺带修掉两处残留（原 #2 未覆盖到的地方）
+
+- `docs/orca-map.md` 的 `under bot` 那条末句仍在说「归哪个项目只看表头的 `repo` 字段」，与新判据矛盾——已改。
+- `docs/orca-workflow.html` 示意图里的派发示例仍是 `new-child` + `--repo`——已改。
+
+### 5. `skills/dispatch-worker/SKILL.md` 补一条验收陷阱
+
+`worker-read` 是有界读取，且**每条消息正文会被截断**（实测一条最终报告只读到 1214 字符，末尾就是 `… (truncated)`）；`--source terminal` 对结构化 worker 报 `archive_unavailable`。所以「报告里没有」很可能是「我没读到」——要全文得查 `~/.pi/agent/sessions/--<工区转义>--/*.jsonl`，或在 spec 里就要求写文件。
+
 ## v4.5.0 · 2026-11-30 · 补上机器自洽的最后几块：CI、README 版本守护、失败可追、自测边界
 
 v4.4.0 发布后评估出来的四项，逐一补上。判据本身没变，改的是**「错了会不会被发现」**。

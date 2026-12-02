@@ -8,7 +8,7 @@ export PYTHONIOENCODING=utf-8
 cd "$(dirname "$0")/.." || exit 1
 fail=0
 
-echo "== 1/6 两份 HTML 结构 =="
+echo "== 1/7 两份 HTML 结构 =="
 for f in docs/orca-panorama.html docs/orca-workflow.html; do
   python - "$f" <<'PY'
 import re,sys
@@ -30,7 +30,7 @@ PY
   fi
 done
 
-echo "== 2/6 QUIZ 与判据数量自洽 =="
+echo "== 2/7 QUIZ 与判据数量自洽 =="
 python - <<'PY'
 import re,sys
 q=open('docs/QUIZ.md',encoding='utf-8').read()
@@ -105,7 +105,7 @@ sys.exit(0 if ok else 1)
 PY
 [ $? -ne 0 ] && fail=1
 
-echo "== 3/6 版本一致性 =="
+echo "== 3/7 版本一致性 =="
 python - <<'PY'
 import re,sys
 v=open('VERSION',encoding='utf-8').read().strip()
@@ -134,7 +134,7 @@ sys.exit(0 if ok and ok2 else 1)
 PY
 [ $? -ne 0 ] && fail=1
 
-echo "== 4/6 生成物与示意图 =="
+echo "== 4/7 生成物与示意图 =="
 # 内容型 HTML 必须与 md 完全同步（真漂移检测：重新生成一遍比对）
 if command -v node >/dev/null 2>&1; then
   node scripts/build-html.js --check
@@ -151,7 +151,7 @@ for f in docs/orca-panorama.html docs/orca-workflow.html; do
   fi
 done
 
-echo "== 5/6 判分标准三处一致（逐字比对数据源） =="
+echo "== 5/7 判分标准三处一致（逐字比对数据源） =="
 if command -v python >/dev/null 2>&1; then
   # 6a-0 数据源自检：四类必须都在。没有这一条，「逐字一致」只保证同步、不保证正确性
   python - <<'PYD'
@@ -204,7 +204,7 @@ PYE
 else
   echo "  [WARN] 没有 python：6a 这一项没验（不是通过）"
 fi
-echo "== 6/6 变异用例数 =="
+echo "== 6/7 变异用例数 =="
 if command -v python >/dev/null 2>&1; then
 python - <<'PY7'
 import re,sys
@@ -223,6 +223,41 @@ if not nums:
 print(f'  用例数一致：{actual} -> OK')
 sys.exit(0)
 PY7
+[ $? -ne 0 ] && fail=1
+else
+  echo "  [WARN] 没有 python：这一项没验（不是通过）"
+fi
+
+echo "== 7/7 示例与规则一致（禁止组合） =="
+# 起因：#2 里同一份文件「规则表说项目活要 new-top-level」而「示例写 --worktree new-child --repo」，
+# 两处互相矛盾，且没有任何检查能拦住它（#4 修完后补上这道）。
+# 只查「命令行里两个值同时出现」：`--worktree new-child` 与 `--repo` 同行即错；
+# 正文里解释这个组合为什么不行（不写 `--worktree` 前缀）不算。
+if command -v python >/dev/null 2>&1; then
+python - <<'PY8'
+import os,re,sys
+bad=[]
+skip={'CHANGELOG.md'}  # 历史记录，写的当时是对的
+for dp,dn,fn in os.walk('.'):
+    dn[:] = [d for d in dn if d not in ('.git','node_modules')]
+    rel=os.path.relpath(dp).replace('\\','/')      # '.', 'docs', 'docs/reviews'
+    if rel == 'docs/reviews' or rel.startswith('docs/reviews/'):
+        continue
+    for f in fn:
+        if not f.endswith(('.md','.html')):
+            continue
+        p=os.path.join(rel,f) if rel != '.' else f
+        if os.path.basename(p) in skip:
+            continue
+        for i,l in enumerate(open(p,encoding='utf-8',errors='replace'),1):
+            if '--worktree new-child' in l and '--repo' in l:
+                bad.append((p,i))
+if bad:
+    for p,i in bad:
+        print(f'  [FAIL] {p}:{i} 同行出现 `--worktree new-child` 与 `--repo`（项目活会挂到 bot folder 下，示例应写 new-top-level）')
+    sys.exit(1)
+print('  无「--worktree new-child + --repo」同行 -> OK')
+PY8
 [ $? -ne 0 ] && fail=1
 else
   echo "  [WARN] 没有 python：这一项没验（不是通过）"

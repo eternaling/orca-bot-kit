@@ -97,7 +97,7 @@ echo "== 变异测试：注入已知坏改动，check.sh 必须全部失败 =="
 run_case_gap old-literal bash -c '
 python - <<PY
 p="README.md"; s=open(p,encoding="utf-8").read()
-s=s.replace("- 23 题全对 = 可以放心让它派活","- 23 题全对 = 可以放心让它派活\n- 只给结论不算过，要给 CLI 原文。",1)
+s=s.replace("- 24 题全对 = 可以放心让它派活","- 24 题全对 = 可以放心让它派活\n- 只给结论不算过，要给 CLI 原文。",1)
 open(p,"w",encoding="utf-8").write(s)
 PY'
 
@@ -105,7 +105,7 @@ PY'
 run_case_gap paraphrase bash -c '
 python - <<PY
 p="README.md"; s=open(p,encoding="utf-8").read()
-s=s.replace("- 23 题全对 = 可以放心让它派活","- 23 题全对 = 可以放心让它派活\n- 补充：只要给出原文或命令，二者之一即可。",1)
+s=s.replace("- 24 题全对 = 可以放心让它派活","- 24 题全对 = 可以放心让它派活\n- 补充：只要给出原文或命令，二者之一即可。",1)
 open(p,"w",encoding="utf-8").write(s)
 PY'
 
@@ -139,7 +139,7 @@ PY'
 run_case quiz-header bash -c '
 python - <<PY
 p="docs/QUIZ.md"; s=open(p,encoding="utf-8").read()
-open(p,"w",encoding="utf-8").write(s.replace("23 问","99 问",1))
+open(p,"w",encoding="utf-8").write(s.replace("24 问","99 问",1))
 PY'
 
 # 8 版本不同步
@@ -176,6 +176,10 @@ run_case case-count python scripts/mutations/case-count.py
 # 20 README 页头/关键数字表的包版本与 VERSION 不一致（VERSION 与 CHANGELOG 仍一致）
 #    —— 4.3.0 与 4.4.0 各漏过一次：只核 VERSION/CHANGELOG 时，README 写旧版本号照样全绿
 run_case readme-version python scripts/mutations/readme-version.py
+
+# 21 示例里又把 `--worktree new-child` 与 `--repo` 写回同一行（#2 的现场）
+#    —— 7/7 这道检查就是为了拽住它；本样本证明它真能拽住
+run_case forbid-newchild-repo python scripts/mutations/forbid-newchild-repo.py
 
 
 echo
