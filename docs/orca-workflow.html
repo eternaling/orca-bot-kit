@@ -77,7 +77,7 @@
       </li>
       <li>
         <div class="hdr"><span class="who bot">Bot</span><span class="what">写 spec 并派发</span></div>
-        <div class="note"><code>worker-start --repo &lt;项目&gt; --worktree new-child --name &lt;短词&gt; --agent pi --model provider/id --effort high --item &lt;n&gt;</code>；spec 写清范围、不可动的东西、验收证据、交付格式。<b><code>--worktree</code> 是四值</b>：<code>current / selector / new-child / new-top-level</code>，<b>远程不能用 <code>current</code></b>（<code>Remote current is invalid.</code>）。目标是 <code>current</code> 或已有工作区时<b>不带</b> <code>--name/--repo/--base-branch/--display-name/--comment/--setup</code>（会被拒）；<code>--item</code> <b>不能与 <code>--on</code> 同用</b>（<code>It can't be combined with --on.</code>）。<code>--agent</code> 原文是 <code>such as</code> 引出的开放列举（非穷尽），<code>--effort</code> 取 <code>off/minimal/low/medium/high/xhigh/max</code>。</div>
+        <div class="note"><code>worker-start --repo &lt;项目&gt; --worktree new-top-level --name &lt;短词&gt; --agent pi --model provider/id --effort high --item &lt;n&gt;</code>；spec 写清范围、不可动的东西、验收证据、交付格式。<b><code>--worktree</code> 是四值</b>：<code>current / selector / new-child / new-top-level</code>，<b>远程不能用 <code>current</code></b>（<code>Remote current is invalid.</code>）。目标是 <code>current</code> 或已有工作区时<b>不带</b> <code>--name/--repo/--base-branch/--display-name/--comment/--setup</code>（会被拒）；<code>--item</code> <b>不能与 <code>--on</code> 同用</b>（<code>It can't be combined with --on.</code>）。<code>--agent</code> 原文是 <code>such as</code> 引出的开放列举（非穷尽），<code>--effort</code> 取 <code>off/minimal/low/medium/high/xhigh/max</code>。</div>
       </li>
       <li class="wk">
         <div class="hdr"><span class="who worker">Worker</span><span class="what">在选定的工作区里干（新建 / 已有 / current 都可能）：改 → 验证 → 报告（不一定都开 PR）</span></div>
