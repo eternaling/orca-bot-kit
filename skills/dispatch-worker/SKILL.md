@@ -72,6 +72,7 @@ orca worktree show --worktree "path:<新工区>" --json   # 输出 folder:<…> 
 **派到别的机器就删掉 `--item`**（互斥），改用事后 `orca bot item link <n> dispatch:<id>` 挂上去（不是 `item comment`——comment 只写字，不会把 worker 关联进台账）。
 
 收到回执照着读：`state=ready` 才算起来；`dispatchId=ctx_…` 是后续所有操作的句柄。
+**回执里的 `workspace=<repoId>::<path>` 就是新工区的完整选择器**（2026-11-30 实测）——后续 `worktree show` / `set` / `rm` 直接用它，不必再去 `ps` 里捞。
 **派完立刻结束回合**，不 sleep、不轮询。Orca 会在它结束时叫醒我。
 
 ## 三条岔路 → 口径在 md
@@ -87,6 +88,12 @@ orca worktree show --worktree "path:<新工区>" --json   # 输出 folder:<…> 
 ⚠️ 一条最容易搞错、已写进 md 和 QUIZ 的：`worker-show` 的 `state` 是 **Dispatch** 的状态，
 不是 Task 的六态；`stopReason=lost` / liveness `unverifiable` 时原 agent 可能还在跑，
 此时既不授权发信也不授权重试。
+
+⚠️ **`worker-read` 是「有界」读取，别把「没读到」当成「它没写」**（2026-11-30 实测）：
+- 默认只给一段；超出的用 `--limit <n>` / `--cursor <cursor>` 翻页（`--json` 里 `transcript.limited` + `nextCursor` 告你还有没有）。
+- 而且**每条消息的正文会被截断**：实测一条最终报告只读到 1214 字符，末尾直接是 `… (truncated)`，分页也补不回来。
+- `--source terminal` 对结构化 worker 是死的：实测报 `archive_unavailable: … keeps its transcript only; terminal output was released.`
+- 要拿全文两条路：① pi 系 worker 的会话留痕在 `~/.pi/agent/sessions/--<工区路径转义>--/*.jsonl`（按 `--name` 找目录名最快）；② spec 里就要求「长报告写成文件 + 在回复里给路径」，验收读文件。**这两种都要写进 spec，事后补不回来。**
 
 ## 验收
 
