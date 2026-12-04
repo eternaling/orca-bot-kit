@@ -177,6 +177,10 @@ run_case case-count python scripts/mutations/case-count.py
 #    —— 4.3.0 与 4.4.0 各漏过一次：只核 VERSION/CHANGELOG 时，README 写旧版本号照样全绿
 run_case readme-version python scripts/mutations/readme-version.py
 
+# 23 只改 README 的题数引用（24→23），QUIZ 与判据册仍 24
+#    —— 2026-11-30 对抗审计发现第一版抓不到这类漂移（历史 bug 类）
+run_case quiz-count-ref python scripts/mutations/quiz-count-ref.py
+
 # 22 同一条命令拆成反斜杠续行，两个词不在同一物理行（第一版检查器漏这种）
 run_case forbid-newchild-multiline python scripts/mutations/forbid-newchild-multiline.py
 

@@ -32,7 +32,7 @@ done
 
 echo "== 2/7 QUIZ 与判据数量自洽 =="
 python - <<'PY'
-import re,sys
+import os,re,sys
 q=open('docs/QUIZ.md',encoding='utf-8').read()
 k=open('templates/self-test-key.md',encoding='utf-8').read()
 m=re.search(r'地图\s*(\d+)\s*问',q)
@@ -101,6 +101,37 @@ leak = bool(head_leak) or bool(hits)
 ok = title==nq==na and title>0 and not leak
 why = head_leak or win_hits or sim_hits
 print(f"  标题={title} 题目={nq} 判据答案={na} 泄漏={'是 -> ' + str(why[:2]) if leak else '否'} -> {'OK' if ok else '失败'}")
+
+# 题数的「引用」也要自洽：凡写「N 题 / N 道自测题 / N 问」都必须等于实际题数。
+# 起因：2026-11-30 对抗审计实测，只把 README「自测几题 24 题（编号 1–24）」改成 23，
+#      本项仍 rc=0 —— 而历史上正是这个 bug 类（QUIZ 23 题、同目录 README 写 20 题）。
+# 不算的三类（都是「题号/批次/历史叙事」，不是「当前题数」）：
+#   ① 「第 N 题」——题目编号；② 「每答 N 题」——分批做法；③ 「审 N 题」——历史轶事。
+import glob as _glob
+ref_files=['README.md','AGENTS.md','ROADMAP.md','docs/QUIZ.md','docs/README.md',
+           'scripts/install.ps1','templates/self-test-key.md']
+ref_files+=sorted(_glob.glob('skills/*/SKILL.md'))
+NOT_COUNT=(re.compile(r'第\s*$'), re.compile(r'每答\s*$'), re.compile(r'审\s*$'))
+REF=re.compile(r'(?<![\d–/-])(\d+)\s*(?:道自测题|道|题|问)')
+ref_bad=[]
+for f in ref_files:
+    if not os.path.exists(f):
+        continue
+    for i,l in enumerate(open(f,encoding='utf-8',errors='replace'),1):
+        for m in REF.finditer(l):
+            pre=l[:m.start()]
+            if any(p.search(pre) for p in NOT_COUNT):
+                continue
+            n=int(m.group(1))
+            if n!=nq:
+                ref_bad.append((f,i,n,l.strip()[:70]))
+if ref_bad:
+    print(f'  [FAIL] 题数引用与实际题数（{nq}）不一致：')
+    for f,i,n,snip in ref_bad:
+        print(f'    {f}:{i} 写的是 {n} 题 —— {snip}')
+    ok=False
+elif ok:
+    print(f'  题数引用全部为 {nq} -> OK')
 sys.exit(0 if ok else 1)
 PY
 [ $? -ne 0 ] && fail=1

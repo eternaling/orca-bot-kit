@@ -44,6 +44,12 @@
 
 第 24 题考「项目活该给 `--worktree` 哪个值、建完用哪个字段自查」。判据要点：`new-top-level --repo <项目>`；自查看 `orca worktree show --json` 的 **`workspaceLineage.parentWorkspaceKey`**（`null` = 归项目 / `folder:<…>` = 挂 bot folder）；`repoId` / `projectId` / `parentWorktreeId` / `lineage` 都不能当判据；挂错了用 `worktree set --no-parent` 脱开。
 
+### 3b. 题数「引用」也纳自洽检查（2026-11-30 对抗审计补的）
+
+第二轮实测发现：只把 `README.md`「自测几题 | **24 题**（编号 1–24）」改成 23，`check.sh` 仍 rc=0 —— **题数只在 QUIZ 与判据册之间核，文档里的引用没人守**。而仓库历史上正是这类漂移翻过车。
+
+现在第 2 项会把 `README` / `AGENTS` / `ROADMAP` / `docs/QUIZ.md` / `docs/README.md` / `skills/*/SKILL.md` / `install.ps1` / 判据册里所有「N 题 / N 道自测题 / N 问」都跟实际题数比。不算的三类：`第 N 题`（题号）、`每答 N 题`（分批做法）、`审 N 题`（历史轶事）。变异样本 23 `quiz-count-ref` 守这条。
+
 ### 4. 顺带修掉两处残留（原 #2 未覆盖到的地方）
 
 - `docs/orca-map.md` 的 `under bot` 那条末句仍在说「归哪个项目只看表头的 `repo` 字段」，与新判据矛盾——已改。
