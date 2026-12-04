@@ -177,6 +177,9 @@ run_case case-count python scripts/mutations/case-count.py
 #    —— 4.3.0 与 4.4.0 各漏过一次：只核 VERSION/CHANGELOG 时，README 写旧版本号照样全绿
 run_case readme-version python scripts/mutations/readme-version.py
 
+# 22 同一条命令拆成反斜杠续行，两个词不在同一物理行（第一版检查器漏这种）
+run_case forbid-newchild-multiline python scripts/mutations/forbid-newchild-multiline.py
+
 # 21 示例里又把 `--worktree new-child` 与 `--repo` 写回同一行（#2 的现场）
 #    —— 7/7 这道检查就是为了拽住它；本样本证明它真能拽住
 run_case forbid-newchild-repo python scripts/mutations/forbid-newchild-repo.py
