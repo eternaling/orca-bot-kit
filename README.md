@@ -17,6 +17,7 @@
 | --- | --- | --- |
 | 先搞懂 Orca 的结构 | `docs/orca-map.md`（**唯一事实来源**） | 每条都带 CLI 原文，或一条能跑的命令 |
 | 装到一个 bot 身上 | 本文「安装」 | 五个目标路径真的存在，不是它说装好了 |
+| 更新已经装过的 bot | 本文「更新已经装过的 bot」 | `scripts/update.ps1 -Check` 逐项比对九份文件 |
 | 确认技能已加载 | 本文「装好了吗」第二步 | 新会话「列出全部 skill 名字」里有 `orca-map` 与 `dispatch-worker`（盘上有 ≠ 生效） |
 | 确认装好了 | 本文「装好了吗？一句话验」 | 一句话答对 + 引出原文片段 |
 | 确认自己学会了 | `docs/QUIZ.md` 的 24 题，判据在 `templates/self-test-key.md` | 每题有一处可核对的依据 |
@@ -222,6 +223,43 @@ grep -o 'id:`[a-z0-9-]*`' "<Orca>\resources\app.asar.unpacked\out\main\chunks\sk
 - 19 个「无目录」的 agent 里可能有几个实际上支持技能（只是 Orca 没登记、本包也没验）。表里写「无目录」是在说**本包没有依据**，不是断言它一定没有技能机制。
 
 **所以「每种 agent 都支持」在技术上做不到，能做到的是三层**：①有目录的 22 个（6 实测 + 16 未核）把技能放对地方；②知道门槛的先登记（pi 要登记，gemini 登记不了，其余未核）；③没有目录的 19 个老实说装不进去、只给 `SOUL.md` 指针。要把「未核」变成「实测」只有一条路：在一台装了该 agent 的机器上，用「支持矩阵」里对应的**判据命令**看它到底读不读（别只问模型，模型会编）。
+
+---
+
+## 更新已经装过的 bot
+
+仓库更新**不会**自动更新 bot 家目录里的副本——改了仓库只改了仓库，得重新装一遍才生效。
+
+**为什么不用直接重跑 `install.ps1`**：那样也能更新（它就是覆盖式拷贝），但少了三步：先 `git pull`、把它拷完的 VERSION 报给你、再跑一遍 `check.sh`。`update.ps1` 就是把这三步串起来的一条命令，因此**别漏下面的 `git pull`**——只重跑 `install.ps1` 而没拉新代码，装进去的还是旧的。
+
+**给 bot 的一句话（复制后替换 bot 名）：**
+
+```text
+把这个包更新到最新并重装给我：先在仓库目录执行 git pull --ff-only，然后运行 .\scripts\update.ps1 -BotName "<我的名字>"。
+```
+
+**手动两步（Windows PowerShell）：**
+
+```powershell
+git pull --ff-only
+.\scripts\update.ps1 -BotName "<bot 名>"
+```
+
+更新脚本复用 `install.ps1`，覆盖 docs 五份、`skills/orca-map/SKILL.md`、`skills/dispatch-worker/SKILL.md`、`memory/self-test-key.md` 与 `standards/grading.md`；传 `-SkipSelfTestKey` 会跳过判据册。它不动 `SOUL.md`、`MEMORY.md` 或 bot 家目录里的其他文件；技能链接和 pi trust 门仍按原安装脚本规则处理。
+
+**更新后验收：**
+
+```powershell
+.\scripts\update.ps1 -BotName "<bot 名>" -Check   # 全部一致时退出码 0
+./scripts/check.sh                                  # 仓库检查须全过
+```
+
+`-Check` 只读比对五份 docs、两个技能、自测判据册和 grading；CRLF/LF 换行差异不计为过期。任一文件不一致或缺失会逐项打印「过期」，并以非零退出。
+
+**常见坑：**
+
+- 自测答题前用 `-SkipSelfTestKey` 更新，避免先把答案册放进 bot 的 memory；但 bot 仍可能读到仓库里的 `templates/self-test-key.md`，这是降低概率，不是安全隔离。
+- 若当初是下载 ZIP 安装、没有 git 仓库，先下载/解压新版包，再从该目录运行 `.\scripts\update.ps1 -Repo "<新版解压目录>" -BotName "<bot 名>" -NoPull`。此时 `-NoPull` 是必须的，因为没有 git 可 pull；`-Check` 也可用 `-Repo` 对解压目录做只读比对。
 
 ---
 
@@ -444,7 +482,7 @@ orca-bot-kit/
 ├── skills/{orca-map,dispatch-worker}/SKILL.md  ← 前者是索引，后者是派活动作清单
 ├── templates/self-test-key.md  ← 自测判据（别放进技能文件）
 ├── standards/grading.md        ← 判分标准的唯一事实源（三处由脚本同步）
-├── scripts/                    ← install.ps1 / build-html.js / apply-grading.py / check.sh /
+├── scripts/                    ← install.ps1 / update.ps1 / build-html.js / apply-grading.py / check.sh /
 │                                 test-check.sh / drift.sh / drift-checks.txt / mutations/
 └── LICENSE                     ← MIT
 ```
@@ -510,6 +548,7 @@ orca-bot-kit/
 ./scripts/check.sh       # 6 项：两份 HTML 结构(含星号) / QUIZ 与判据数量 / 版本 / 生成物 / 判分标准 / 变异用例数
 ./scripts/drift.sh       # 外部：当前 Orca 的 21 条 CLI 原文是否还对得上
 ./scripts/test-check.sh  # 检查器自己的变异测试：23 个用例——18 个必须被 check.sh 抓到，另 5 个是已知缺口（[GAP]，见 ROADMAP）
+.\\scripts\\update.ps1 -BotName "<bot 名>" -Check  # 已安装副本与仓库逐项比对（只读）
 ```
 
 `test-check.sh` 是**检查器的自测**。为什么需要：`check.sh` 是手写逻辑，本身没被检查过；它退化成「关键词存在性检查」时会给出**假绿灯**，而假绿灯比没有检查更危险——一旦绿灯，就没人会再人工看那几处了（历史上有一次就是这样，v1.5.4 第 6 项）。改任何检查逻辑后，先跑它。
