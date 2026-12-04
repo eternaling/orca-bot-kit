@@ -351,5 +351,5 @@ Write-Host "装好了。剩下三件脚本不替你做：" -ForegroundColor Yell
 Write-Host "  1) 在 $BotDir\SOUL.md 的「派活与交付」小节加一句："
 Write-Host "     结构与口径见 $DocsDir\orca-map.md（唯一事实来源）。派活清单见 skills/dispatch-worker。内容不确定时读 md，不要凭记忆。" -ForegroundColor DarkGray
 Write-Host "     （技能进不了会话的 agent 靠这一句：它读不到技能，但读得到 SOUL.md）" -ForegroundColor DarkGray
-Write-Host "  2) 跑一遍自测：$DocsDir\QUIZ.md 共 23 题，判据在 $mem\self-test-key.md（先答题再看）"
+Write-Host "  2) 跑一遍自测：$DocsDir\QUIZ.md 共 24 题，判据在 $mem\self-test-key.md（先答题再看）"
 Write-Host "  3) 确认技能真进了会话（第 5 步只负责「放对地方 + 登记门槛」，生效要新开会话）：见 README「装好了吗」第二步"

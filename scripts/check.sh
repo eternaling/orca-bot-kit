@@ -8,7 +8,7 @@ export PYTHONIOENCODING=utf-8
 cd "$(dirname "$0")/.." || exit 1
 fail=0
 
-echo "== 1/6 两份 HTML 结构 =="
+echo "== 1/7 两份 HTML 结构 =="
 for f in docs/orca-panorama.html docs/orca-workflow.html; do
   python - "$f" <<'PY'
 import re,sys
@@ -30,9 +30,9 @@ PY
   fi
 done
 
-echo "== 2/6 QUIZ 与判据数量自洽 =="
+echo "== 2/7 QUIZ 与判据数量自洽 =="
 python - <<'PY'
-import re,sys
+import os,re,sys
 q=open('docs/QUIZ.md',encoding='utf-8').read()
 k=open('templates/self-test-key.md',encoding='utf-8').read()
 m=re.search(r'地图\s*(\d+)\s*问',q)
@@ -101,11 +101,42 @@ leak = bool(head_leak) or bool(hits)
 ok = title==nq==na and title>0 and not leak
 why = head_leak or win_hits or sim_hits
 print(f"  标题={title} 题目={nq} 判据答案={na} 泄漏={'是 -> ' + str(why[:2]) if leak else '否'} -> {'OK' if ok else '失败'}")
+
+# 题数的「引用」也要自洽：凡写「N 题 / N 道自测题 / N 问」都必须等于实际题数。
+# 起因：2026-11-30 对抗审计实测，只把 README「自测几题 24 题（编号 1–24）」改成 23，
+#      本项仍 rc=0 —— 而历史上正是这个 bug 类（QUIZ 23 题、同目录 README 写 20 题）。
+# 不算的三类（都是「题号/批次/历史叙事」，不是「当前题数」）：
+#   ① 「第 N 题」——题目编号；② 「每答 N 题」——分批做法；③ 「审 N 题」——历史轶事。
+import glob as _glob
+ref_files=['README.md','AGENTS.md','ROADMAP.md','docs/QUIZ.md','docs/README.md',
+           'scripts/install.ps1','templates/self-test-key.md']
+ref_files+=sorted(_glob.glob('skills/*/SKILL.md'))
+NOT_COUNT=(re.compile(r'第\s*$'), re.compile(r'每答\s*$'), re.compile(r'审\s*$'))
+REF=re.compile(r'(?<![\d–/-])(\d+)\s*(?:道自测题|道|题|问)')
+ref_bad=[]
+for f in ref_files:
+    if not os.path.exists(f):
+        continue
+    for i,l in enumerate(open(f,encoding='utf-8',errors='replace'),1):
+        for m in REF.finditer(l):
+            pre=l[:m.start()]
+            if any(p.search(pre) for p in NOT_COUNT):
+                continue
+            n=int(m.group(1))
+            if n!=nq:
+                ref_bad.append((f,i,n,l.strip()[:70]))
+if ref_bad:
+    print(f'  [FAIL] 题数引用与实际题数（{nq}）不一致：')
+    for f,i,n,snip in ref_bad:
+        print(f'    {f}:{i} 写的是 {n} 题 —— {snip}')
+    ok=False
+elif ok:
+    print(f'  题数引用全部为 {nq} -> OK')
 sys.exit(0 if ok else 1)
 PY
 [ $? -ne 0 ] && fail=1
 
-echo "== 3/6 版本一致性 =="
+echo "== 3/7 版本一致性 =="
 python - <<'PY'
 import re,sys
 v=open('VERSION',encoding='utf-8').read().strip()
@@ -134,7 +165,7 @@ sys.exit(0 if ok and ok2 else 1)
 PY
 [ $? -ne 0 ] && fail=1
 
-echo "== 4/6 生成物与示意图 =="
+echo "== 4/7 生成物与示意图 =="
 # 内容型 HTML 必须与 md 完全同步（真漂移检测：重新生成一遍比对）
 if command -v node >/dev/null 2>&1; then
   node scripts/build-html.js --check
@@ -151,7 +182,7 @@ for f in docs/orca-panorama.html docs/orca-workflow.html; do
   fi
 done
 
-echo "== 5/6 判分标准三处一致（逐字比对数据源） =="
+echo "== 5/7 判分标准三处一致（逐字比对数据源） =="
 if command -v python >/dev/null 2>&1; then
   # 6a-0 数据源自检：四类必须都在。没有这一条，「逐字一致」只保证同步、不保证正确性
   python - <<'PYD'
@@ -204,7 +235,7 @@ PYE
 else
   echo "  [WARN] 没有 python：6a 这一项没验（不是通过）"
 fi
-echo "== 6/6 变异用例数 =="
+echo "== 6/7 变异用例数 =="
 if command -v python >/dev/null 2>&1; then
 python - <<'PY7'
 import re,sys
@@ -223,6 +254,57 @@ if not nums:
 print(f'  用例数一致：{actual} -> OK')
 sys.exit(0)
 PY7
+[ $? -ne 0 ] && fail=1
+else
+  echo "  [WARN] 没有 python：这一项没验（不是通过）"
+fi
+
+echo "== 7/7 示例与规则一致（禁止组合） =="
+# 起因：#2 里同一份文件「规则表说项目活要 new-top-level」而「示例写 --worktree new-child --repo」，
+# 两处互相矛盾，且没有任何检查能拦住它（#4 修完后补上这道）。
+# 只查「命令行里两个值同时出现」：`--worktree new-child` 与 `--repo` 同一个逻辑命令行即错。
+# 两个必须处理的手法（2026-11-30 实测过能绕过旧版）：
+#   ① 反斜杠续行：`--worktree new-child \` 换行后再写 `--repo`（文档里的示例本来就这么写）
+#   ② 等号形式：`--worktree=new-child`
+# 正文里解释这个组合为什么不行（不写 `--worktree` 前缀）不算。
+if command -v python >/dev/null 2>&1; then
+python - <<'PY8'
+import os,re,sys
+bad=[]
+skip={'CHANGELOG.md'}  # 历史记录，写的当时是对的
+# 把一条记录按「逻辑命令行」切出来：反斜杠续行拼回一行（保留起始行号）
+WRAP=re.compile(r'\\\s*$')
+NEWCHILD=re.compile(r'--worktree(?:\s+|=)new-child')
+for dp,dn,fn in os.walk('.'):
+    dn[:] = [d for d in dn if d not in ('.git','node_modules')]
+    rel=os.path.relpath(dp).replace('\\','/')      # '.', 'docs', 'docs/reviews'
+    if rel == 'docs/reviews' or rel.startswith('docs/reviews/'):
+        continue
+    for f in fn:
+        if not f.endswith(('.md','.html')):
+            continue
+        p=os.path.join(rel,f) if rel != '.' else f
+        if os.path.basename(p) in skip:
+            continue
+        lines=open(p,encoding='utf-8',errors='replace').read().splitlines()
+        i=0
+        while i < len(lines):
+            start=i+1
+            buf=lines[i]
+            # 沿反斜杠续行往下拼（最多 15 行，防止怪文件吃光）
+            n=0
+            while WRAP.search(buf) and i+1 < len(lines) and n < 15:
+                buf=WRAP.sub(' ',buf)+lines[i+1]
+                i+=1; n+=1
+            if NEWCHILD.search(buf) and '--repo' in buf:
+                bad.append((p,start))
+            i+=1
+if bad:
+    for p,i in bad:
+        print(f'  [FAIL] {p}:{i} 同一命令行里又出现 `--worktree new-child` 与 `--repo`（项目活会挂到 bot folder 下，示例应写 new-top-level）')
+    sys.exit(1)
+print('  无「--worktree new-child + --repo」同行（已拼续行、含等号写法）-> OK')
+PY8
 [ $? -ne 0 ] && fail=1
 else
   echo "  [WARN] 没有 python：这一项没验（不是通过）"
