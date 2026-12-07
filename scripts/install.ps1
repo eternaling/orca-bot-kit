@@ -18,6 +18,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
+$contentRewriteCount = 0
 $Repo = Split-Path -Parent $PSScriptRoot
 $BotsRoot = Join-Path $HOME ".orca\bots"
 
@@ -60,11 +62,13 @@ Register-Step "docs 五份 -> $DocsDir"
 # 注意：刻意不拷 docs\README.md —— 它是仓库里的目录索引，拷过去就成了一份没人校验、会静默过期的副本（v1.11.0 的决定）
 foreach ($f in @("orca-map.md","orca-map.html","orca-panorama.html","orca-workflow.html","QUIZ.md")) {
     Copy-Item (Join-Path $Repo "docs\$f") $DocsDir -Force
+    $contentRewriteCount++
     Write-Host "   $f"
 }
 # reviews 作为过程记录一起带上（可选，缺失不影响使用）
 if (Test-Path (Join-Path $Repo "docs\reviews")) {
     Copy-Item (Join-Path $Repo "docs\reviews") $DocsDir -Recurse -Force
+    $contentRewriteCount += @(Get-ChildItem (Join-Path $Repo "docs\reviews") -File -Recurse).Count
     Write-Host "   reviews\"
     # reviews/ 自己没有「不作依据」声明就会过期：里面的瞬时数字与旧结论都是当时的，不是现在的
     Write-Host "     （历史评审记录，不是判据；可能含过期数字与已被推翻的结论，事实一律看 orca-map.md）" -ForegroundColor DarkGray
@@ -75,6 +79,7 @@ foreach ($s in @("orca-map","dispatch-worker")) {
     $dst = Join-Path $BotDir "skills\$s"
     New-Item -ItemType Directory -Force -Path $dst | Out-Null
     Copy-Item (Join-Path $Repo "skills\$s\SKILL.md") $dst -Force
+    $contentRewriteCount++
     Write-Host "   skills\$s\SKILL.md"
 }
 Register-Step "两个技能 -> $BotDir\skills"
@@ -87,6 +92,7 @@ if ($SkipSelfTestKey) {
     Write-Host "   跳过（-SkipSelfTestKey）：不装答案册（它会为了答对去读）。仓库里仍有 templates\self-test-key.md，挡不住它看仓库，只降低概率" -ForegroundColor Yellow
 } else {
     Copy-Item (Join-Path $Repo "templates\self-test-key.md") $mem -Force
+    $contentRewriteCount++
     Write-Host "   memory\self-test-key.md"
     Register-Step "答案册 -> $mem\self-test-key.md"
     Write-Host "     （答题前别让它读这个文件：它会为了答对而去读。自测时用 -SkipSelfTestKey 或先把它挑走）" -ForegroundColor DarkGray
@@ -97,6 +103,7 @@ Write-Host "== 4/5 判分标准总口径 -> $BotDir\standards" -ForegroundColor 
 $std = Join-Path $BotDir "standards"
 New-Item -ItemType Directory -Force -Path $std | Out-Null
 Copy-Item (Join-Path $Repo "standards\grading.md") $std -Force
+$contentRewriteCount++
 Write-Host "   standards\grading.md"
 Register-Step "判分标准 -> $std\grading.md"
 
@@ -228,7 +235,7 @@ foreach ($t in $Targets) {
         $link = Join-Path $base $skill
         $target = Join-Path $BotDir "skills\$skill"
         if (Test-Path $link) {
-            Write-Host "   已有（未改）：$($t.Rel)\$skill" -ForegroundColor DarkGray
+            Write-Host "   已有链接（链接未改）：$($t.Rel)\$skill" -ForegroundColor DarkGray
             $nKept++
             continue
         }
@@ -348,6 +355,7 @@ if ($Plan.Evidence -eq '实测') {
 
 Write-Host ""
 Write-Host "装好了。剩下三件脚本不替你做：" -ForegroundColor Yellow
+Write-Host "   内容已覆盖重写（$contentRewriteCount 份；不含未执行的可选项）" -ForegroundColor DarkGray
 Write-Host "  1) 在 $BotDir\SOUL.md 的「派活与交付」小节加一句："
 Write-Host "     结构与口径见 $DocsDir\orca-map.md（唯一事实来源）。派活清单见 skills/dispatch-worker。内容不确定时读 md，不要凭记忆。" -ForegroundColor DarkGray
 Write-Host "     （技能进不了会话的 agent 靠这一句：它读不到技能，但读得到 SOUL.md）" -ForegroundColor DarkGray

@@ -90,10 +90,9 @@
     ⚠️ 常见错答：① 用 `--full` 的 `Attention:` 行（**不过滤**，已完成的 worker 也打 `root_completion`，会误报「需要我出面」）；② 去找 `observation.agentWait` 当主判据——本机 40/40 缺席，其原文三态（非空 / `null` / **缺席=从没看过**）只在支持的 host 上才有；③ 把 `waitingOnHuman=unknown` 当证据。
     ⚠️ 常见错答：拿 unknown 当「在等人」去找人拍板；或反过来当「没人等」去催它。
 
-24. **`new-top-level --repo <项目>`。** 四值里只有它建完直接归项目（项目视图可见）；`new-child` 即使带了 `--repo`，也挂在发起方（bot 家目录）的 folder 血缘下，只在 Bots 分组里出现。
-    自查（2026-11-30 实测，Orca 1.4.282）：`orca worktree show --worktree "path:<工区>" --json` 看 **`workspaceLineage.parentWorkspaceKey`** —— `null` = 归项目（或已脱开）、`folder:<…>` = 挂在 bot folder 下、`worktree:<…>` = 挂在某个 git 工区下。
-    挂错要脱开：`orca worktree set --worktree <sel> --no-parent`（`--parent-worktree` 是改挂到另一个父级，不是脱开）。
-    ⚠️ 常见错答：用 `repoId` / `projectId` 判归属（它们只说明代码来自哪个仓库）；或用 `parentWorktreeId` / `lineage` 判（folder 场景下两者恒为 null，会把「挂在 bot 下」判成「归属正确」）—— issue #2 就是这么误判的。
+24. **不能只因以顶层工区方式传入 `--repo <项目>` 就判归项目。** `--repo` 只选代码来源；归属同时看 `botOwner` 与 `workspaceLineage.parentWorkspaceKey`。派活者本机对照实验（Orca 1.4.282，2026-12-07）：带 bot 身份创建得到 `botOwner.how=created` / folder parent / `under bot`；`set --parent-worktree` 把 parent 指向项目仍保留 `botOwner` 与 `under bot`；再 `set --no-parent` 使 parent 字段为 null，仍保留 `botOwner` 与 `under bot`；建时摘掉 bot 身份且指定项目 parent 得到 `botOwner=None`、无 `under bot`，之后派 worker 进已有工区。
+    结论：`under bot` 随 `botOwner`；任一 `worktree set` 都清不掉。唯一干净办法是创建工区时摘掉 bot 身份，设置项目父级，再派 worker 进该已有工区。依据为派活者本机对照实验，2026-12-07；本 worker 未自行复现。对照 `ip-pool` / `curlew` / `loon` 的具体 `botOwner=None` 值仍**未复核**。
+    ⚠️ 常见错答：只看 `workspaceLineage.parentWorkspaceKey`，认为 reparent 或 `--no-parent` 会清掉 `under bot`，或把 `under <父>` 与 `under bot` 当成同一行。
 
 ---
 

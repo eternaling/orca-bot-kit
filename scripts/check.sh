@@ -7,6 +7,14 @@ set -u
 export PYTHONIOENCODING=utf-8
 cd "$(dirname "$0")/.." || exit 1
 fail=0
+skip=0
+PYTHON=$(command -v python 2>/dev/null || true)
+if [ -z "$PYTHON" ]; then
+  echo "[SKIP] 没有 python：以下 python 项未验（不是通过）"
+  python() { echo "  [SKIP] 没有 python：该 Python 项未验（不是通过）"; cat >/dev/null; skip=$((skip+1)); return 0; }
+else
+  python() { command "$PYTHON" "$@"; }
+fi
 
 echo "== 1/7 两份 HTML 结构 =="
 for f in docs/orca-panorama.html docs/orca-workflow.html; do
@@ -125,6 +133,14 @@ for f in ref_files:
             n=int(m.group(1))
             if n!=nq:
                 ref_bad.append((f,i,n,l.strip()[:70]))
+# 题号区间只认明确声明编号连续/题号区间的语境；批次区间（如「1–10 基础」）不匹配。
+RANGE=re.compile(r'(\d+)\s*[–-]\s*(\d+)')
+for i,l in enumerate(open('docs/QUIZ.md',encoding='utf-8',errors='replace'),1):
+    if not re.search(r'(?:编号|题号).{0,12}(?:连续|区间)|(?:连续|区间).{0,12}(?:编号|题号)',l):
+        continue
+    for m in RANGE.finditer(l):
+        if int(m.group(2)) != nq:
+            ref_bad.append(('docs/QUIZ.md',i,int(m.group(2)),l.strip()[:70]))
 if ref_bad:
     print(f'  [FAIL] 题数引用与实际题数（{nq}）不一致：')
     for f,i,n,snip in ref_bad:
@@ -183,7 +199,7 @@ for f in docs/orca-panorama.html docs/orca-workflow.html; do
 done
 
 echo "== 5/7 判分标准三处一致（逐字比对数据源） =="
-if command -v python >/dev/null 2>&1; then
+if [ -n "$PYTHON" ]; then
   # 6a-0 数据源自检：四类必须都在。没有这一条，「逐字一致」只保证同步、不保证正确性
   python - <<'PYD'
 import sys
@@ -233,10 +249,10 @@ print('  三处标记各 1 对且都在指定小节内 -> OK')
 PYE
   [ $? -ne 0 ] && fail=1
 else
-  echo "  [WARN] 没有 python：6a 这一项没验（不是通过）"
+  echo "  [SKIP] 没有 python：5/7 判分标准一致性未验（不是通过）"; skip=$((skip+1))
 fi
 echo "== 6/7 变异用例数 =="
-if command -v python >/dev/null 2>&1; then
+if [ -n "$PYTHON" ]; then
 python - <<'PY7'
 import re,sys
 t=open('scripts/test-check.sh',encoding='utf-8').read()
@@ -256,7 +272,7 @@ sys.exit(0)
 PY7
 [ $? -ne 0 ] && fail=1
 else
-  echo "  [WARN] 没有 python：这一项没验（不是通过）"
+  echo "  [SKIP] 没有 python：6/7 变异用例数未验（不是通过）"; skip=$((skip+1))
 fi
 
 echo "== 7/7 示例与规则一致（禁止组合） =="
@@ -267,7 +283,7 @@ echo "== 7/7 示例与规则一致（禁止组合） =="
 #   ① 反斜杠续行：`--worktree new-child \` 换行后再写 `--repo`（文档里的示例本来就这么写）
 #   ② 等号形式：`--worktree=new-child`
 # 正文里解释这个组合为什么不行（不写 `--worktree` 前缀）不算。
-if command -v python >/dev/null 2>&1; then
+if [ -n "$PYTHON" ]; then
 python - <<'PY8'
 import os,re,sys
 bad=[]
@@ -304,12 +320,20 @@ if bad:
         print(f'  [FAIL] {p}:{i} 同一命令行里又出现 `--worktree new-child` 与 `--repo`（项目活会挂到 bot folder 下，示例应写 new-top-level）')
     sys.exit(1)
 print('  无「--worktree new-child + --repo」同行（已拼续行、含等号写法）-> OK')
+skill_path='skills/dispatch-worker/SKILL.md'
+skill_text=open(skill_path,encoding='utf-8').read()
+if 'new-top-level' in skill_text and 'botOwner' not in skill_text:
+    print(f'  [FAIL] {skill_path} 提到 new-top-level 但缺 botOwner 归属判据')
+    sys.exit(1)
+print(f'  {skill_path} 的 new-top-level 归属说明含 botOwner -> OK')
 PY8
 [ $? -ne 0 ] && fail=1
 else
-  echo "  [WARN] 没有 python：这一项没验（不是通过）"
+  echo "  [SKIP] 没有 python：7/7 示例与规则未验（不是通过）"; skip=$((skip+1))
 fi
 
 echo
-if [ $fail -eq 0 ]; then echo "全部通过 ✓"; else echo "有失败项 ✗"; fi
+if [ $fail -eq 0 ]; then
+  if [ $skip -eq 0 ]; then echo "全部通过 ✓"; else echo "检查结束：有未验项（不是通过） ⚠"; fi
+else echo "有失败项 ✗"; fi
 exit $fail

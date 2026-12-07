@@ -22,7 +22,7 @@ description: >-
 | 2 | **东西在哪台机器**：本机是默认，可写 `--environment local` 钉住；另一台机器用 `--on <saved-environment>`（已保存的配对 server，不是 ssh 地址）。**有哪些、id 叫什么：`orca host list`**（实测本机只有 `local` 一条）。⚠️ 两个**不同维度**，可以同时给；取值与原文见 md「参数取值」 | 第 3 步 |
 | 3 | **材料可达**：要读的文件在目标机的哪个绝对路径；长文档一律内联原文 | 第 3 步 |
 | 4 | **agent 与模型**：`--agent`（`such as`，开放）；`--model provider/id`；`--effort off/minimal/low/medium/high/xhigh/max`（七个值；省略号写法不能当枚举依据） | 第 4 步 |
-| 5 | **场地**：`--worktree` 四值；一个工作区只放一个写手。**有目标项目 → `new-top-level --repo <项目>`（直接归项目，项目视图看得到）；bot 自己的活 → `new-child`（挂 bot folder）。** 照抄下面「派发命令」那段即可，别把这两个值对调。`under bot <名>` 只是血缘标签，不是归属；**判归属只看 `orca worktree show --json` 里的 `workspaceLineage.parentWorkspaceKey`：`null` = 归项目（或已脱开），`folder:<…>` = 挂在 bot folder 下**（`repoId` 只说明代码从哪个仓库来；`parentWorktreeId` 与 `lineage` 在这个场景**恒为 null**，拿它们当判据会判成「归属正确」——2026-11-30 实测，1.4.282）。已存在的工区挂错了：`worktree set --parent-worktree <父级选择器>` 是**改挂到另一个父级**，**要脱开用 `worktree set --no-parent`**（md 里附实测前后对比）。**⚠️ 双向代价：归项目的活不出现在 `bot work list` 的 `workspaces` 栏（台账 items 不受影响）；反过来，用 `new-child` 做的项目活会跑到 UI 的 Bots 分组下、项目视图里看不到它（实测踩过，主人先发现的）。**`new-child` 只看得到已提交内容，主检出有未提交改动时要么先提交、要么在 spec 里声明基线 | 第 4 步 |
+| 5 | **场地与归属**：一个工作区只放一个写手。项目活最终要归项目，不能只因传了 `--repo` 就认定归属正确：从 bot chat 创建时它可能被挂到 bot 名下；`--repo` 只决定代码来源，`botOwner` 事后清不掉，**改父级 ≠ 归项目**。自查必须同时看 `botOwner` 与 `workspaceLineage.parentWorkspaceKey`；两者与期望归属都吻合才算对。项目工区应先在摘掉 bot 身份的环境中创建并指定项目主工区父级，再把 worker 派进已存在工区（命令见「派发命令」）。`new-top-level` 不等于自动避免 botOwner。`new-child` 只看得到已提交内容，主检出有未提交改动时要么先提交、要么在 spec 里声明基线 | 第 4 步 |
 
 **`--on` 的两个硬限制**：① 它只换 worker 所在的 server，**不保证读得到另一台机器的目录**；② **远程不能用 `current`**，远程可用 **exact remote selector / `new-child` / `new-top-level`** 三选（后两者需远程的 `--repo`）。原文与参数取值集合全在 md「参数取值」+「另外三条硬限制」，本文件不存副本。
 
@@ -52,22 +52,22 @@ description: >-
 
 ## 派发命令
 
-**下面这条是「归项目」的活**（`--worktree new-top-level`）。**只有 bot 自己的活**才把 `new-top-level` 换成 `new-child`——那样建出来会挂到本 bot 的 folder 下，只出现在 UI 的 Bots 分组里。两个值**不能混**：`new-child` + `--repo <项目>` 是「看着像项目、实际在 Bots 下」的组合（实测踩过）。
+**项目归属必须用两步流程**：bot chat 下直接创建，即使带 `--repo` 也可能留下 `botOwner`；`--repo` 只决定代码来源，事后改父级也清不掉 botOwner。不要把 `new-top-level --repo` 当作归属保证；先摘掉 bot 身份创建工区，再把 worker 派进已存在工区（如下）：
 
 ```bash
-orca orchestration worker-start --environment local \
-  --agent pi --model nightcc-codex/gpt-6-luna --effort high \
-  --worktree new-top-level --name <短词> --repo <项目> \
-  --item <n> --spec-file <spec路径> --task-title "<标题>"
+env -u ORCA_AGENT_SESSION_ID -u ORCA_AGENT_SESSION_SPAWN_TOKEN \
+    -u ORCA_STRUCTURED_SESSION -u ORCA_BOT_TOOLS_TOKEN \
+  orca worktree create --name <名> --repo <项目> --base-branch <基线> --branch <分支> \
+    --parent-worktree 'worktree:<项目主工区完整 id>' --setup skip
+orca orchestration worker-start --worktree 'path:<新工区>' --item <n> \
+  --agent pi --spec-file <spec路径> --task-title "<标题>"
 ```
 
-**建完自查归属**（判据见「派之前必查」第 5 项：看 `workspaceLineage.parentWorkspaceKey`）：
+上述坑和命令依据派活者本机对照实验（Orca 1.4.282，2026-12-07；本 worker 未自行复现）。
 
-```bash
-orca worktree show --worktree "path:<新工区>" --json   # 输出 folder:<…> = 挂到 bot 了；null = 归项目
-```
+**建完自查归属**：`orca worktree show --worktree "path:<新工区>" --json`，必须同时核对 `botOwner`（项目工区应为 `null`）与 `workspaceLineage.parentWorkspaceKey`（应为 `worktree:<项目主工区 id>`）；`botOwner` 非空即仍属 bot，即使父级看起来指向项目也不算项目归属。`--repo` 只说明代码从哪个仓库来。`worktree set --parent-worktree` 只改血缘父级，不能清掉 `botOwner`。
 
-改挂/脱开：`orca worktree set --worktree <sel> --parent-worktree <项目主工区>`（改挂到项目）、`--no-parent`（脱开）。
+改挂/脱开：`orca worktree set --worktree <sel> --parent-worktree <项目主工区>`（只改血缘父级；不能清掉 botOwner）、`--no-parent`（脱开血缘父级，但不能据此认定 botOwner 已清除）。
 
 **派到别的机器就删掉 `--item`**（互斥），改用事后 `orca bot item link <n> dispatch:<id>` 挂上去（不是 `item comment`——comment 只写字，不会把 worker 关联进台账）。
 

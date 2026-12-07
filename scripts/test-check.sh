@@ -39,6 +39,8 @@ if [ "${1:-}" = "--list" ]; then
   echo "  18 version-bump     VERSION 与 CHANGELOG 首节不一致"
   echo "  19 case-count       README 写的用例数与 run_case 实际数不一致"
   echo "  20 readme-version   README 页头/关键数字表的包版本与 VERSION 不一致"
+  echo "  21 quiz-range-upper 把编号连续区间上限改错"
+  echo "  22 dispatch-botowner 移除技能中的 botOwner 归属判据"
   exit 0
 fi
 
@@ -188,6 +190,20 @@ run_case forbid-newchild-multiline python scripts/mutations/forbid-newchild-mult
 #    —— 7/7 这道检查就是为了拽住它；本样本证明它真能拽住
 run_case forbid-newchild-repo python scripts/mutations/forbid-newchild-repo.py
 
+run_case dispatch-botowner bash -c '
+python - <<PY
+p="skills/dispatch-worker/SKILL.md"; s=open(p,encoding="utf-8").read()
+open(p,"w",encoding="utf-8").write(s.replace("botOwner", ""))
+PY'
+
+# 题号区间上限不等于实际题数必须被抓到（批次区间不受影响）
+run_case quiz-range-upper bash -c '
+python - <<PY
+p="docs/QUIZ.md"; s=open(p,encoding="utf-8").read()
+old="编号是连续的 1–24"
+assert old in s
+open(p,"w",encoding="utf-8").write(s.replace(old,"编号是连续的 1–23",1))
+PY'
 
 echo
 echo "通过 $pass / $((pass+failn))（另有 $gaps 项为已知缺口）"
