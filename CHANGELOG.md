@@ -28,6 +28,19 @@
 
 ## v4.6.0 · 2026-11-30 · 补一道「示例与规则矛盾」的机器屏障 + 第 24 题（场地归属）
 
+### Issue #6/#9 发布前修正（v4.6.0 未发布，不改 VERSION）
+
+- 修正 QUIZ「编号连续 1–23」为 1–24；`check.sh` 第 2 项现校验明确的题号区间上限，变异样本覆盖 1–23，批次区间不误报。
+- README 改为默认装齐并验收后、答题前手动把 key 移至家目录 `.orca/self-test-key.offline.md`；提供 Git Bash / PowerShell 挪出与挪回命令，说明 `-SkipSelfTestKey` 仅用于更新、机制上靠自觉；补充 reviews 可选验收项、四样与 1/5–4/5 映射、schannel/OpenSSL clone 兜底和 `gh` 依赖。
+- `install.ps1` 设置 .NET UTF-8 输出编码；已存在提示限定为链接未改，并按本次真实覆盖文件数输出内容重写计数。
+- `check.sh` 缺 Python 时各 Python 子项打印 SKIP（不是通过），最终标出未验项；保留非 Python 检查。
+- `check.sh` 第 7 项同时守护 `dispatch-worker` 的 `new-top-level` 与 `botOwner` 提醒；技能新增摘掉 bot 身份建工区、再派进已有工区的流程。归属判断看 `botOwner` 与 `workspaceLineage.parentWorkspaceKey`。
+- `docs/orca-map.md`、README、QUIZ 第 24 题及判据册同步了派活者本机对照实验（Orca 1.4.282，2026-12-07）：四种情形为带 bot 身份建、改父级、`--no-parent`、建时摘身份。前 3 种 `botOwner.how=created` 保留且 `under bot` 不消失；第 4 种 `botOwner=None` 且无该标签。`ip-pool` / `curlew` / `loon` 的具体 botOwner 值仍**未复核**。
+- 本轮同时**修正** v4.2.0 的旧结论「改挂即去掉 `under bot`」：那个 `burbot` 样本已不存在、不可复核；新对照实验表明只改血缘不清 botOwner。
+- 新增两条变异用例；总数 23 → 25，必须被抓到的样本 18 → 20，已知缺口仍为 5。
+
+本轮**补全并推翻了**此前「只看 `workspaceLineage.parentWorkspaceKey` 就能判归属」的判据：`botOwner` 是第二个必要维度，故按 CHANGELOG 顶部规则属于 MINOR（判据被推翻/补全）。VERSION 保持 4.6.0：该版本尚未发布，修正并入现有 v4.6.0 节，不递增号。
+
 起因是一次真实派活：照 `skills/dispatch-worker/SKILL.md` 的示例抄，项目活被挂到了 bot folder 下（issue #2）。当时文档里「规则说项目活要 `new-top-level`」「示例写 `--worktree new-child --repo`」，而**没有任何检查能拦住这种矛盾**——这份包最怕的「示例与规则两套说法」只能靠人眼发现。
 
 ### 1. `check.sh` 新增第 7 项：示例与规则一致（禁止组合）
@@ -40,9 +53,9 @@
 
 把 `docs/orca-workflow.html` 里正确的 `--worktree new-top-level` 改回 `new-child`，`check.sh` 必须报错。用例数 20 → 21（可守 15 → 16）。
 
-### 3. QUIZ 23 题 → 24 题（场地归属）
+### 3. QUIZ 第 24 题：归属判据从单看血缘补全为双字段
 
-第 24 题考「项目活该给 `--worktree` 哪个值、建完用哪个字段自查」。判据要点：`new-top-level --repo <项目>`；自查看 `orca worktree show --json` 的 **`workspaceLineage.parentWorkspaceKey`**（`null` = 归项目 / `folder:<…>` = 挂 bot folder）；`repoId` / `projectId` / `parentWorktreeId` / `lineage` 都不能当判据；挂错了用 `worktree set --no-parent` 脱开。
+第 24 题现考：父级改到项目后能否据此认定归项目、归属要看哪两项，以及 reparent / `--no-parent` 对 `under bot` 有何影响。派活者本机对照实验（Orca 1.4.282，2026-12-07）：①带 bot 身份创建得到 `botOwner.how=created`、folder parent、`under bot`；②改父级后 parent 指向项目但 botOwner 与 `under bot` 保持；③`--no-parent` 后 parent fields 为 null，botOwner 与 `under bot` 仍保持；④建时摘掉 bot 身份并设项目 parent，`botOwner=None`、无 `under bot`，然后派入已有工区。本 worker 未自行复现。对照 `ip-pool` / `curlew` / `loon` 的具体取值未复核。
 
 ### 3b. 题数「引用」也纳自洽检查（2026-11-30 对抗审计补的）
 
@@ -199,41 +212,22 @@ MINOR：**新增判据**（装法与用法不变）。起因是一次真实失�
 `orca worktree ps` 显示 `under bot local bot`，owner 指出「有项目的活要优先挂在项目下」。
 「有项目就用 `new-top-level --repo`」这条判据本来就写在 md 里 —— 缺的不是那条，而是下面三块**能当场核**的解释。
 
-### 1) `under bot <名>` 是血缘标签，不是「归谁」
+### 1) 旧的 `under bot` 解释被 2026-12-07 对照实验修正
 
-`orca worktree ps` 表头那截的原文在 `out/cli/workspaces/worktree-ps-format.js` 的 `formatRow`，
-两个分支的字符串是 `home of bot ${row.bot}` 与 `under bot ${row.bot}`；而 `row.bot` 由
-`out/main/chunks/runtime-worktree-ps-summaries-*.js` 的 `d(n,r)` 沿 `getAllWorkspaceLineage()`（**folder 血缘**）
-上溯到某个 bot 家目录得出，**完全不看 `parentWorktreeId`**。结论：项目归属看 `repo` 字段（那次一直是 `repo=orca-bot-kit`），
-`under bot` 只是血缘 —— 旧文没把这两件事分开。
+v4.2.0 时曾据打包代码推断 `under bot` 是 folder 血缘标签，项目归属看 `repo`；并以改父级后标签消失作为结果。派活者于 Orca 1.4.282 的本机对照实验发现这结论不成立：带 bot 身份创建留下 `botOwner.how=created` 后，不论 parent 指到项目还是 `--no-parent` 清空血缘，`under bot` 都保留。现行归属判据看 `botOwner` 与 `workspaceLineage.parentWorkspaceKey`，不能再使用旧结论。来源：派活者本机对照实验，2026-12-07；本 worker 未复现。
 
-**顺带纠一个容易说错的**：ps 里还有一行 `under <父>`，那是同文件 `lineageLines()` 的 `under ${parent}`，
-取 `names.get(row.parentWorktreeId)`，即**直接父工作区的显示名**（项目主工作区显示名就是 `master`）。
-所以改挂后是 `under bot …` **消失** + `under master` **新出现**，不是同一个标签换名字。
+### 2) `under <父>` 与 `under bot` 仍是两种不同显示
 
-### 2) 从 folder 发起必然记 folder 血缘（不是漏设）
+`under <父>` 显示直接父工作区（例如 `master`），属于 lineage；改父级后它可以变为 `under master`。这并不意味着 `under bot` 消失；只要 `botOwner.how=created` 仍在，它仍会显示。`under bot` 与 `under <父>` 不可互相替代。
 
-`out/main/chunks/worker-start-method-*.js` 的 `Hn()` 两条分支互斥：folder 发起方只带
-`parentFolderWorkspace:ne.n(i.folderWorkspaceId)`，从 git worktree 发起才带 `parentWorktreeId:a.id`。
-`Hn()` 开头 `if(i?.type==='folder'){…}` 直接返回，所以从 bot 家目录起 `new-child` 必然 under bot。
+### 3) 改挂影响血缘，不清除 bot owner
 
-### 3) 已有的活可以改挂 —— 新增判据
+`orca worktree set --worktree "<工区完整 id>" --parent-worktree "<项目主工区完整 id>"` 改 `parentWorktreeId` 与 `workspaceLineage.parentWorkspaceKey`，不清掉 `botOwner`。
 
-`orca worktree set --worktree "<工区完整 id>" --parent-worktree "<项目主工区完整 id>"`。
+派活者 2026-12-07 / Orca 1.4.282 本机对照实验：带 bot 身份创建时 `botOwner={botId:…,how:"created"}`、parentKey 为 folder、`ps` 为 `under bot`；改挂到项目主工区后 parent fields 指向项目，`botOwner` 不变且 `under bot` 仍在；再 `set --no-parent` 后 parent fields 为 `null`，`botOwner` 与 `under bot` 仍在。此前引用的 `burbot` 工区已不存在、不能复核；其旧输出不再作为证据。以上为派活者实测，本 worker 未自行复现。
 
-2026-11-30 实测（Orca 1.4.282）同一工区前→后：
+**唯一干净做法**：建工区时从环境中移除 bot 身份变量、显式指定项目父级；之后将 worker 派进这个已有工区。派活者同日实测此路径得到 `botOwner=None`、`ps` 不显示 `under bot`。对照样本 `ip-pool` / `curlew` / `loon` 的 `botOwner=None` 仍未复核。
 
-| 字段 / 显示 | 改挂前 | 改挂后 |
-|---|---|---|
-| `parentWorktreeId` | `null` | `74ffa0e0-…::D:/night/github/orca-bot-kit` |
-| `workspaceLineage.parentWorkspaceKey` | `folder:49c56bbf-…` | `worktree:74ffa0e0-…::D:/night/github/orca-bot-kit` |
-| `worktree ps` | 表头带 `· under bot local bot` | 表头无 `under bot`，新起一行 `under master` |
-
-（`burbot` 工区现在就是这个状态，可现场核：`parent: id:74ffa0e0-…::D:/night/github/orca-bot-kit` + `under master`。）
-
-**`set --no-parent` 也能真脱开（实测）**：从 `parent=folder:49c56bbf-…` 执行后 `parentWorktreeId=null`、`workspaceLineage=null`，
-`under bot` 与 `parent: folder:…` 两行一起消失。源码侧 `removeWorktreeLineage` 同时删
-`worktreeLineageById` 与 `workspaceLineageByChildKey`，folder 血缘一并清掉。
 
 ### 一条更正：我先前核错了（本版未发布，合并进同一节）
 
@@ -250,7 +244,7 @@ MINOR：**新增判据**（装法与用法不变）。起因是一次真实失�
 
 **新增两条实测坑**：判血缘别用 `orca worktree list`（不返回 `workspaceLineage` 字段），也别信 `create` 的**回执**（同一工区回执 null、`show` 里是 `folder:…`）；一律回头用 `orca worktree show --json` 核。
 
-另按 owner 纠正：`under bot <名>`（表头 owner）与 `under <父>`（`lineageLines()` 的独立一行）是**两个不同标签**，不能说成「那行从 A 变成 B」——改挂后前者消失、后者出现。
+另按 owner 纠正：`under bot <名>`（由 `botOwner` 决定的归属显示）与 `under <父>`（`lineageLines()` 的直接父级行）是两个不同标签，不能说成同一行由 A 变成 B。旧说法「改挂后前者消失、后者出现」现已推翻；2026-12-07 对照实验显示只要 `botOwner.how=created` 仍在，前者保留，后者可显示为 `under master`。此前引用的 `burbot` 工区已不存在，不能复核。
 
 ### 同步范围
 

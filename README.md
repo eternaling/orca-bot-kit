@@ -30,7 +30,7 @@
 | 包版本 | `4.6.0` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
 | 判据核对基准 / 对账版本 | Orca `1.4.282` | `docs/README.md`、`scripts/build-html.js` 页头、`orca-baseline.txt`；`orca --version` 现查同值 |
 | docs 几份 | **五份** | `scripts/install.ps1` 第 1/5 步的拷贝清单 |
-| 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | 同上，1/5–4/5 是内容四步，第 5/5 步只按 agent 建链接 + 登记门槛，不拷内容（v4.1.0） |
+| 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | **四样 = 脚本第 1/5–4/5 步的内容；第 5/5 步不搬内容，只让它们生效。** |
 | Orca registry 里的 agent 几个 | **41 个** | `skill-install-providers-*.js` 的 `Object.freeze([...])`；下面「支持矩阵」逐行列出，`install.ps1` 的 `$Plans` 是同一张表 |
 | 其中本包实测了几种加载路径 | **6 个**（`pi` / `claude` / `codex` / `opencode` / `copilot` / `cline`）；16 个「未核」、19 个「无目录」 | 6+16+19=41。「实测」= 真机跑过对照实验并给出判据命令（逐个见「支持矩阵」），其余只有 Orca 源码依据 |
 | 自测几题 | **24 题**（编号 1–24 连续） | `docs/QUIZ.md` 标题「24 问」与正文「**共 24 题**」 |
@@ -42,7 +42,7 @@
 
 1. **先判断要不要开 worker。** 能当场验证的小事自己做；要隔离、跑很久、并行、独立评审才开。不是硬门槛。
 2. **派之前先确认对方够得到料**：目标机的文件、工具、agent 类型、模型。`--on` 只换 worker 所在的 server，**不保证**它读得到那台机器的目录。
-3. **一个工作区只放一个写手。** 要独立第二意见就另开 reviewer——写的人不该自己判过。
+3. **一个工作区只放一个写手。** 要独立第二意见就另开 reviewer——写的人不该自己判过。**从 bot chat 建项目工区时，`--repo` 只定代码来源不定归属：`botOwner` 事后清不掉，改父级 ≠ 归项目；验归属必须同时看 `botOwner` 与 `workspaceLineage.parentWorkspaceKey`。**（依据：Orca 1.4.282 / 2026-12-07 派活者本机对照实验；本 worker 未复现，详见 `docs/orca-map.md`。）
 4. **派完就结束回合，不轮询。** 但要分清结局：成功 / 失败 / 等人类回答（healthy，不是失败）/ 没读到料却照样交付。
 5. **验收看证据不看说法**：实际改动 + 测试证据 + 剩余事项。硬证据是 `orca orchestration worker-read --dispatch <id> --source transcript` 里的原话。
 6. **`stopReason=lost` 先别动。** 原 agent 可能还在跑，此时既不授权发信、也不授权重试——先 `worker-show` 看清再说。
@@ -62,6 +62,8 @@
 
 **四样必须一起装。** 技能里全是「去读 md」的引用，只装 `skills/` 不装 `docs/`，技能打开就是一堆断链；`skills/dispatch-worker` 还引用 `standards/grading.md`，不装它同样断链。
 
+**四样 = 脚本第 1/5–4/5 步的内容；第 5/5 步不搬内容，只让它们生效。**
+
 **目标目录已有文件时**（比如装过旧版）：覆盖同名文件就行，**不要清空目录**——里面可能有别人放的东西。
 
 **Windows（PowerShell）**
@@ -72,6 +74,7 @@
 
 脚本最后一步（5/5）**按 `bot.json` 里的 `agent` 分派**，做两件事：把技能放到**那个 agent 会读的目录**（per-skill junction，建不了链接就复制并提示），以及**登记已知的门槛**——目前只有 pi 有一道：把这个 bot 的家目录写进 `<home>\.pi\agent\trust.json`，**不写这一条，技能会躺在盘上却不进会话**（原因见下）。
 
+- `-SkipSelfTestKey` 是**更新时**才用的开关：它跳过答案册拷贝；这不和「先装齐、通过五路径验收，再答题前手动挪走 key」矛盾。首次安装默认仍装齐；若 key 已在目标目录，自测时机制上只能靠自觉挪走，脚本不会强制隔离。
 - 不想让它动 trust.json：加 `-SkipPiTrust`（代价是自己管：要么手动加那条，要么起会话带 `pi -a`）。
 - 有 4 个 agent 在 Orca 里**只有用户级技能目录**（`zcode` / `antigravity` / `muse` / `omp`）：脚本默认不写用户级目录（那会影响本机所有项目），要写就加 `-GlobalSkills`。
 
@@ -129,7 +132,7 @@ cp standards/grading.md "$BOT/standards/"
 装完还有两件事（脚本不替你做）：
 
 1. **自测**：答 `docs/QUIZ.md` 那 24 题，见下面「自测」。
-2. **在 bot 的 `SOUL.md` 里加一句指针**（放在「派活与交付」这类小节）：
+2. **在 bot 的 `SOUL.md` 里加一句指针**（放在「派活与交付」这类小节）:
    > 结构与口径见 `~/.orca/docs/orca-map/orca-map.md`（唯一事实来源）。派活清单见 `skills/dispatch-worker`。内容不确定时读 md，不要凭记忆。
 
    ⚠️ **SOUL.md 属于 bot 的 owner，bot 自己不该擅改。** 你是 bot 就先把这句拿给主人看、征得同意；你是人就自己加。没加也不影响其他三样能用，只是长期易漂。
@@ -339,7 +342,7 @@ orca orchestration worker-start 里，--item 和 --on 能一起用吗？请回�
 ### 没装好怎么查
 
 1. **新开一个会话再发一次**——最常见的原因是当前会话在装之前就开了
-2. 还不对，`ls` 那五个目标路径是否真的存在（`~/.orca/docs/orca-map/` 五份、`skills/orca-map` + `skills/dispatch-worker`、`memory/self-test-key.md`、`standards/grading.md`）
+2. 还不对，验收默认安装的五个目标路径（`~/.orca/docs/orca-map/`、`skills/orca-map`、`skills/dispatch-worker`、`memory/self-test-key.md`、`standards/grading.md`）是否真的存在；（可选）`~/.orca/docs/orca-map/reviews/` 会由安装脚本复制，但清单不校验它，缺了不影响使用。
 3. 名单里有、还是答不对：确认你在跟**装的那一个 bot** 说话（`orca bot list` 看名字），技能确实在 `<它的家目录>/skills/` 下
 4. 名单里根本没有这两个技能：回到上面「第二步」按 `agent` 查——是 `pi` 就看 `trust.json` 有没有登记（没登记就是静默不加载）；是别的 agent 就查「支持矩阵」里它的目录在不在、证据等级是不是「未核」
 
@@ -353,17 +356,22 @@ orca orchestration worker-start 里，--item 和 --on 能一起用吗？请回�
 
 **这个自测不是防作弊考试。** 答案册就在盘上（`memory/self-test-key.md`，仓库里也有一份 `templates/self-test-key.md`），而 bot 有 shell、能读整个家目录和仓库——**技术上拦不住它看答案**。实测发生过一次：那轮是靠读答案答对的，分数不作数。
 
-能做的只有两件，都只降低概率、不消除：
+自测前按这个顺序做：**默认安装四样并先完成五路径验收**，然后把答案册挪走；答完再挪回原位并对判据。`-SkipSelfTestKey` 只用于更新流程避免覆盖答案册，不能替代首次安装的完整验收；移动答案册完全靠自觉，没有强制隔离。
 
 ```bash
-# 1) 装的时候就不放答案册
-.\scripts\install.ps1 -BotName "my-bot" -SkipSelfTestKey
-
-# 2) 已经装了：自测前挪走，答完再放回来
-mv ~/.orca/bots/<你的 bot 目录>/memory/self-test-key.md /tmp/key-offline.md
+# Git Bash：从 bot 的 memory 移到家目录下离线暂存
+mv "$HOME/.orca/bots/<你的 bot 目录>/memory/self-test-key.md" "$HOME/.orca/self-test-key.offline.md"
 # …让它答题，答案写到 memory/self-test-answers-YYYYMMDD.md…
-mv /tmp/key-offline.md ~/.orca/bots/<你的 bot 目录>/memory/self-test-key.md
+mv "$HOME/.orca/self-test-key.offline.md" "$HOME/.orca/bots/<你的 bot 目录>/memory/self-test-key.md"
 ```
+
+```powershell
+# PowerShell：从 bot 的 memory 移到家目录下离线暂存
+Move-Item "$HOME\.orca\bots\<你的 bot 目录>\memory\self-test-key.md" "$HOME\.orca\self-test-key.offline.md"
+# …让它答题，答案写到 memory/self-test-answers-YYYYMMDD.md…
+Move-Item "$HOME\.orca\self-test-key.offline.md" "$HOME\.orca\bots\<你的 bot 目录>\memory\self-test-key.md"
+```
+
 
 **所以分数怎么用**：
 
@@ -428,7 +436,10 @@ mv /tmp/key-offline.md ~/.orca/bots/<你的 bot 目录>/memory/self-test-key.md
 
 1) 拿到仓库。注意 Windows 上没有 /tmp，先建临时目录：
    T=$(mktemp -d) && git clone --depth 1 https://github.com/eternaling/orca-bot-kit.git "$T/kit"
-   若失败，试 gh repo clone eternaling/orca-bot-kit "$T/kit"
+   若 `git config --get http.sslBackend` 输出 `schannel`，clone 可能遇到 handshake 问题（报者机器报 `curl 35 schannel: failed to receive handshake`；本机未复现 clone 失败），可试 Windows 兜底：
+   git -c http.sslBackend=openssl clone --depth 1 https://github.com/eternaling/orca-bot-kit.git "$T/kit"
+   本机实测 schannel push 失败、同一 push 用 `-c http.sslBackend=openssl` 成功；此证据不等于复现 clone 失败。
+   若失败，也可试 gh repo clone eternaling/orca-bot-kit "$T/kit"（须先安装 gh）
 2) 读两个文件：README.md 和 AGENTS.md。看懂它是什么、该放哪里。
 3) **先备份**（覆盖同名文件是破坏性操作）：把现有 skills/ 与 docs/orca-map/ 各复制一份到临时目录，
    装坏了要能退回去。**不存在的就记作「无」，不要创建空目录。**
@@ -545,15 +556,15 @@ orca-bot-kit/
 跑机械检查：
 
 ```bash
-./scripts/check.sh       # 6 项：两份 HTML 结构(含星号) / QUIZ 与判据数量 / 版本 / 生成物 / 判分标准 / 变异用例数
+./scripts/check.sh       # 7 项：两份 HTML 结构(含星号) / QUIZ 与判据数量 / 版本 / 生成物 / 判分标准 / 变异用例数 / 示例与规则（含 botOwner）
 ./scripts/drift.sh       # 外部：当前 Orca 的 21 条 CLI 原文是否还对得上
-./scripts/test-check.sh  # 检查器自己的变异测试：23 个用例——18 个必须被 check.sh 抓到，另 5 个是已知缺口（[GAP]，见 ROADMAP）
+./scripts/test-check.sh  # 检查器自己的变异测试：25 个用例——20 个必须被 check.sh 抓到，另 5 个是已知缺口（[GAP]，见 ROADMAP）
 .\\scripts\\update.ps1 -BotName "<bot 名>" -Check  # 已安装副本与仓库逐项比对（只读）
 ```
 
 `test-check.sh` 是**检查器的自测**。为什么需要：`check.sh` 是手写逻辑，本身没被检查过；它退化成「关键词存在性检查」时会给出**假绿灯**，而假绿灯比没有检查更危险——一旦绿灯，就没人会再人工看那几处了（历史上有一次就是这样，v1.5.4 第 6 项）。改任何检查逻辑后，先跑它。
 
-⚠️ **23 个用例里有 5 个是明确不设防的（`[GAP]`）**，输出会把它们逐个标出来，结尾是 `通过 18 / 18（另有 5 项为已知缺口）` —— **这是正常状态，不是失败**。那 5 个的共同点是「块外追加相反说法」这类语义级改动，机器抓不到（`6b` 黑名单曾试过，换同义词就漏，已退）。要新增守护须遵守冻结条款，并同时交一条能抓住的变异样本，详见 `ROADMAP.md` 的「已知缺口」。
+⚠️ **25 个用例里有 5 个是明确不设防的（`[GAP]`）**，输出会把它们逐个标出来，结尾是 `通过 20 / 20（另有 5 项为已知缺口）` —— **这是正常状态，不是失败**。那 5 个的共同点是「块外追加相反说法」这类语义级改动，机器抓不到（`6b` 黑名单曾试过，换同义词就漏，已退）。要新增守护须遵守冻结条款，并同时交一条能抓住的变异样本，详见 `ROADMAP.md` 的「已知缺口」。
 
 `check.sh` 第 4 项会**重新生成一遍 `orca-map.html` 逐字比对**——md 改了忘生成，它会直接失败。这是「内容漏抄」这类错唯一可靠的防法。
 
@@ -563,7 +574,7 @@ orca-bot-kit/
 
 | # | 查什么 | 判据 | 抓到过什么 |
 |---|---|---|---|
-| 1 | 自检绿 | `./scripts/check.sh`（6/6）与 `./scripts/drift.sh; echo exit=$?`（`0`） | `drift.sh` 抓到 `send --type` 九→八（`heartbeat` 被 Orca 移除） |
+| 1 | 自检绿 | `./scripts/check.sh`（7/7）与 `./scripts/drift.sh; echo exit=$?`（`0`） | `drift.sh` 抓到 `send --type` 九→八（`heartbeat` 被 Orca 移除） |
 | 2 | 装完不断链、且**真的生效** | ①列出每个「去读 X」的引用，确认**装完后的路径**真的存在；②新会话「列出全部 skill 名字」里要有 `orca-map` 与 `dispatch-worker`（装到盘上 ≠ 进会话）；③先看这个 bot 的 `agent` 属于哪一档：`pi` `claude` `codex` `opencode` `copilot` `cline` 是**实测**，其余按「支持矩阵」的「未核」/「无目录」处理——**「未核」不能当通过，也不能当不通过** | `docs/orca-map.html`、`standards/grading.md` 根本没被安装脚本拷贝；以及四条路径全在、会话里一个都看不到（pi 项目信任门，v4.1.0 修） |
 | 3 | **生成物渲染对**（不是只比字节） | 抽 2–3 行最复杂的表格，看 html 里有没有多列 / 断码段 / 裸 `<agent>` | `build-html.js` 不认转义 `\|` → 两行塌成三列、`<agent>` 被当标签吞掉，而 `check.sh` 一直绿 |
 | 4 | 手绘图与 md 一致 | grep 关键枚举（如 `九种` / `heartbeat`）与写死的数字 | `orca-panorama.html` 还写着「共九种」并列 `heartbeat`；`check.sh` 按设计不验它内容 |
