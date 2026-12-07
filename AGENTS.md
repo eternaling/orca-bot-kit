@@ -6,7 +6,7 @@
 
 如果用户只给了你一个仓库地址加一句「把它装到你自己身上」，那他要的是：
 照 `README.md`「把仓库丢给 bot，让它自己装」那节的步骤装到你自己身上，然后自测。
-装完要能说出：装到哪几个路径、23 题错了几题、说明书哪里没讲清。
+装完要能说出：装到哪几个路径、24 题错了几题、说明书哪里没讲清。
 
 ## 你在哪
 
@@ -16,7 +16,7 @@
 
 1. **要知道 Orca 的结构** → 读 `docs/orca-map.md`。它是**唯一事实来源**；`docs/orca-map.html` 是它自动生成的完整网页（必然同步），两份示意图（panorama / workflow）只表结构关系、**可能落后**。冲突时一律信 md。
 2. **要派 worker / 盯 worker / 验收** → 读 `skills/dispatch-worker/SKILL.md`（动作清单），细节去 md 的「三条岔路」。
-3. **要确认自己学会了** → 答 `docs/QUIZ.md`（23 题），判据在 `templates/self-test-key.md`。先答再看。
+3. **要确认自己学会了** → 答 `docs/QUIZ.md`（24 题），判据在 `templates/self-test-key.md`。先答再看。
 4. **要改这里的任何说法** → 先读 `README.md` 的「维护」一节，按那三步做，再跑 `./scripts/check.sh`。
 5. **怀疑判据过期了（比如 Orca 升级过）** → 跑 `./scripts/drift.sh`。它把本文档依赖的 21 条 CLI 原文逐条拿到当前 Orca 里核对；退出码 1 就是有原文消失了。
 
@@ -32,7 +32,7 @@
 - **看到 `grading:begin` / `grading:end` 标记不要手改。** 那是判分标准的同步锚点：
   块由 `standards/grading.md` 生成，改了 `check.sh` 会红。要改标准就改数据源，再跑 `scripts/apply-grading.py`。
 
-- **自测时不许先看答案。** 先答完 23 题再对 `templates/self-test-key.md`；提前看了就失去了自测的意义。
+- **自测时不许先看答案。** 先答完 24 题再对 `templates/self-test-key.md`；提前看了就失去了自测的意义。
 
 ## 内容地图
 

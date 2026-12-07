@@ -16,7 +16,7 @@
 
 ---
 
-# 第一部分：`docs/QUIZ.md` 那 23 题的答案
+# 第一部分：`docs/QUIZ.md` 那 24 题的答案
 
 1. **不能简单说「没有」。** CLI 原话 `Not every worker has a terminal` = 没有**可交互的终端窗格**；结构化承载**常见**带 `structworker_…` 终端资源标识（但不是通则，别拿这个字段存在当证据）。说「没有终端」与字段矛盾。
    ⚠️ 常见错答：「不是每个都有终端，有些没有」——这句话本身对，但没区分「资源标识」和「可交互窗格」。
@@ -90,6 +90,11 @@
     ⚠️ 常见错答：① 用 `--full` 的 `Attention:` 行（**不过滤**，已完成的 worker 也打 `root_completion`，会误报「需要我出面」）；② 去找 `observation.agentWait` 当主判据——本机 40/40 缺席，其原文三态（非空 / `null` / **缺席=从没看过**）只在支持的 host 上才有；③ 把 `waitingOnHuman=unknown` 当证据。
     ⚠️ 常见错答：拿 unknown 当「在等人」去找人拍板；或反过来当「没人等」去催它。
 
+24. **`new-top-level --repo <项目>`。** 四值里只有它建完直接归项目（项目视图可见）；`new-child` 即使带了 `--repo`，也挂在发起方（bot 家目录）的 folder 血缘下，只在 Bots 分组里出现。
+    自查（2026-11-30 实测，Orca 1.4.282）：`orca worktree show --worktree "path:<工区>" --json` 看 **`workspaceLineage.parentWorkspaceKey`** —— `null` = 归项目（或已脱开）、`folder:<…>` = 挂在 bot folder 下、`worktree:<…>` = 挂在某个 git 工区下。
+    挂错要脱开：`orca worktree set --worktree <sel> --no-parent`（`--parent-worktree` 是改挂到另一个父级，不是脱开）。
+    ⚠️ 常见错答：用 `repoId` / `projectId` 判归属（它们只说明代码来自哪个仓库）；或用 `parentWorktreeId` / `lineage` 判（folder 场景下两者恒为 null，会把「挂在 bot 下」判成「归属正确」）—— issue #2 就是这么误判的。
+
 ---
 
 ---
@@ -124,9 +129,9 @@
 <!-- grading:end · 以上由 scripts/apply-grading.py 写入 -->
 
 
-- 23 题全对：bot 记住了这套东西，可以放心让它派活
+- 24 题全对：bot 记住了这套东西，可以放心让它派活
 - 错在 1/2/3/5/6/13/14/16/17/18/20/22 这类事实题：说明它在凭记忆答，让它去读 `~/.orca/docs/orca-map/orca-map.md`
-- 错在 7/11/12/15/19/21/23 这类「含糊题」：说明它记住了结论但没理解区别，最危险——这种会让它拿错判据去冤枉 worker
+- 错在 7/11/12/15/19/21/23/24 这类「含糊题」：说明它记住了结论但没理解区别，最危险——这种会让它拿错判据去冤枉 worker
 
 ---
 

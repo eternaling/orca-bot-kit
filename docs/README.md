@@ -8,7 +8,7 @@
 | `orca-map.html` | **由 md 自动生成**的完整网页（`node scripts/build-html.js`），带版本与指纹，勿手改 | 与 md 必然同步 |
 | `orca-panorama.html` | 全景**示意图**（手工）：身份与对话 / 协调与调度 / 文件与场地 / 跟踪 / 术语表 / 已核口径 | 仅表结构，**可能落后** |
 | `orca-workflow.html` | 流转**示意图**（手工）：主路 8 步 + 三条岔路 + 要不要开 worker | 同上 |
-| `QUIZ.md` | 23 道自测题（**只有题目**）；判据在仓库根目录 `templates/self-test-key.md` | — |
+| `QUIZ.md` | 24 道自测题（**只有题目**）；判据在仓库根目录 `templates/self-test-key.md` | — |
 | `reviews/` | 三轮独立评审 + 两轮自查的过程记录，回答「为什么是现在这个说法」 | 只作参考，不作依据 |
 
 ## 定版信息
