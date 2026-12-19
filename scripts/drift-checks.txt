@@ -7,7 +7,7 @@ item-on 互斥|It can't be combined with --on.
 远程禁用 current|Remote current is invalid.
 远程可用三选|With --on, use an exact remote selector, new-child or new-top-level
 承载形态（不能写没有终端）|Not every worker has a terminal
-重试不继承位置|does not inherit placement
+同机复用工作区、远程重述、跨机指定|it reuses the retried Dispatch's workspace on the same machine (failing if that workspace is gone or unrecorded); repeat the same --on to retry on that computer, or pass --worktree to retry on a different machine
 重试要配原 Task|--retry-of needs --task naming the failed Task
 改 spec 就是新建 Task|--spec creates a new one
 创建类参数被拒|are rejected for current/existing worktrees

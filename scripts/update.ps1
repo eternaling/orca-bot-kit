@@ -7,6 +7,7 @@ param(
     [switch]$NoPull,
     [switch]$Check,
     [switch]$SkipSelfTestKey,
+    [switch]$GlobalSkills,
     [switch]$SkipPiTrust
 )
 
@@ -29,100 +30,68 @@ function Get-BotName {
     throw "找到 $($candidates.Count) 个带 bot.json 的 bot，无法唯一推断；请传 -BotName。"
 }
 
-function Normalize-Text([string]$Text) {
-    return $Text -replace "`r`n?", "`n"
+. (Join-Path $PSScriptRoot 'install-files.ps1')
+$BotName = Get-BotName
+$BotDir = Get-KitBotDirectory $BotsRoot $BotName
+$Repo = (Resolve-Path -LiteralPath $Repo).ProviderPath
+$VersionFile = Join-Path $Repo 'VERSION'
+Assert-KitPath $VersionFile
+$beforeVersion = [IO.File]::ReadAllText($VersionFile).Trim()
+if ($beforeVersion -notmatch '^\d+\.\d+\.\d+$') { throw "无效版本：$beforeVersion" }
+Write-Host "Bot：$BotName ($BotDir)，仓库：$Repo，VERSION：$beforeVersion"
+$installArgs = @{
+    BotName = $BotName; DocsDir = $DocsDir; Repo = $Repo
+    SkipSelfTestKey = $SkipSelfTestKey; SkipPiTrust = $SkipPiTrust; GlobalSkills = $GlobalSkills
 }
 
-try {
-    $BotName = Get-BotName
-    $BotDir = Join-Path $BotsRoot $BotName
-    if (-not (Test-Path -LiteralPath $BotDir -PathType Container)) {
-        throw "目标家目录校验失败：找不到 bot 目录 $BotDir"
-    }
-    if (-not (Test-Path -LiteralPath $Repo -PathType Container)) {
-        throw "仓库目录校验失败：$Repo 不存在。"
-    }
-    $Repo = (Resolve-Path -LiteralPath $Repo).Path
-    $VersionFile = Join-Path $Repo 'VERSION'
-    if (-not (Test-Path -LiteralPath $VersionFile -PathType Leaf)) {
-        throw "版本检查失败：仓库缺少 $VersionFile"
-    }
-    $beforeVersion = (Get-Content -LiteralPath $VersionFile -Raw -Encoding UTF8).Trim()
-    Write-Host "Bot：$BotName ($BotDir)"
-    Write-Host "更新前仓库 VERSION：$beforeVersion"
+if ($Check) {
+    # 只读模式不执行外部仓库里的代码，尤其不能让旧版安装脚本忽略 -Check。
+    & (Join-Path $PSScriptRoot 'install.ps1') @installArgs -Check -ExpectedVersion $beforeVersion
+    Write-Host "全部一致（v$beforeVersion）"
+    return
+}
 
-    $files = @(
-        @{ Label = 'docs/orca-map.md'; Source = 'docs/orca-map.md'; Target = (Join-Path $DocsDir 'orca-map.md') },
-        @{ Label = 'docs/orca-map.html'; Source = 'docs/orca-map.html'; Target = (Join-Path $DocsDir 'orca-map.html') },
-        @{ Label = 'docs/orca-panorama.html'; Source = 'docs/orca-panorama.html'; Target = (Join-Path $DocsDir 'orca-panorama.html') },
-        @{ Label = 'docs/orca-workflow.html'; Source = 'docs/orca-workflow.html'; Target = (Join-Path $DocsDir 'orca-workflow.html') },
-        @{ Label = 'docs/QUIZ.md'; Source = 'docs/QUIZ.md'; Target = (Join-Path $DocsDir 'QUIZ.md') },
-        @{ Label = 'skills/orca-map/SKILL.md'; Source = 'skills/orca-map/SKILL.md'; Target = (Join-Path $BotDir 'skills\orca-map\SKILL.md') },
-        @{ Label = 'skills/dispatch-worker/SKILL.md'; Source = 'skills/dispatch-worker/SKILL.md'; Target = (Join-Path $BotDir 'skills\dispatch-worker\SKILL.md') },
-        @{ Label = 'templates/self-test-key.md'; Source = 'templates/self-test-key.md'; Target = (Join-Path $BotDir 'memory\self-test-key.md') },
-        @{ Label = 'standards/grading.md'; Source = 'standards/grading.md'; Target = (Join-Path $BotDir 'standards\grading.md') }
-    )
-
-    if ($Check) {
-        $stale = 0
-        foreach ($file in $files) {
-            $sourcePath = Join-Path $Repo $file.Source
-            if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
-                throw "检查失败：仓库源文件不存在：$sourcePath"
-            }
-            $same = $false
-            if (Test-Path -LiteralPath $file.Target -PathType Leaf) {
-                $sourceText = Normalize-Text (Get-Content -LiteralPath $sourcePath -Raw -Encoding UTF8)
-                $targetText = Normalize-Text (Get-Content -LiteralPath $file.Target -Raw -Encoding UTF8)
-                $same = [string]::Equals($sourceText, $targetText, [StringComparison]::Ordinal)
-            }
-            if ($same) { Write-Host "一致  $($file.Label)" -ForegroundColor Green }
-            else { Write-Host "过期  $($file.Label)" -ForegroundColor Yellow; $stale++ }
-        }
-        if ($stale -eq 0) { Write-Host "全部一致（v$beforeVersion）" -ForegroundColor Green; exit 0 }
-        Write-Host "$stale 份过期，跑 scripts/update.ps1 更新。" -ForegroundColor Yellow
-        exit 1
+if (-not $NoPull) {
+    $isGit = $false
+    if (Test-Path -LiteralPath (Join-Path $Repo '.git')) {
+        & git -C $Repo rev-parse --is-inside-work-tree *> $null
+        $isGit = ($LASTEXITCODE -eq 0)
     }
-
-    if (-not $NoPull) {
-        $isGit = $false
-        if (Test-Path -LiteralPath (Join-Path $Repo '.git')) {
-            & git -C $Repo rev-parse --is-inside-work-tree *> $null
-            $isGit = ($LASTEXITCODE -eq 0)
-        }
-        if ($isGit) {
-            Write-Host '步骤 1/4：git pull --ff-only'
-            & git -C $Repo pull --ff-only
-            if ($LASTEXITCODE -ne 0) { throw "git pull --ff-only 失败（退出码 $LASTEXITCODE）。" }
-        } else {
-            Write-Host '步骤 1/4：跳过 git pull（Repo 不是 git 仓库；使用当前文件）' -ForegroundColor Yellow
-        }
+    if ($isGit) {
+        Write-Host '步骤 1/3：git pull --ff-only'
+        & git -C $Repo pull --ff-only
+        if ($LASTEXITCODE -ne 0) { throw "git pull --ff-only 失败（退出码 $LASTEXITCODE）。" }
     } else {
-        Write-Host '步骤 1/4：按 -NoPull 跳过 git pull（使用当前文件）' -ForegroundColor Yellow
+        Write-Host '步骤 1/3：跳过 git pull（Repo 不是 git 仓库；使用当前文件）' -ForegroundColor Yellow
     }
-    $afterVersion = (Get-Content -LiteralPath $VersionFile -Raw -Encoding UTF8).Trim()
-    Write-Host "更新后仓库 VERSION：$afterVersion"
-
-    Write-Host '步骤 2/4：调用 install.ps1（覆盖式拷贝）'
-    $installScript = Join-Path $PSScriptRoot 'install.ps1'
-    if (-not (Test-Path -LiteralPath $installScript -PathType Leaf)) { throw "安装脚本缺失：$installScript" }
-    $installArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installScript, '-BotName', $BotName, '-DocsDir', $DocsDir)
-    if ($SkipSelfTestKey) { $installArgs += '-SkipSelfTestKey' }
-    if ($SkipPiTrust) { $installArgs += '-SkipPiTrust' }
-    & powershell.exe @installArgs
-    if ($LASTEXITCODE -ne 0) { throw "install.ps1 失败（退出码 $LASTEXITCODE）。" }
-
-    Write-Host '步骤 3/4：scripts/check.sh'
-    $checkScript = Join-Path $PSScriptRoot 'check.sh'
-    & bash $checkScript
-    if ($LASTEXITCODE -ne 0) { throw "scripts/check.sh 失败（退出码 $LASTEXITCODE）。" }
-
-    Write-Host '步骤 4/4：更新完成'
-    Write-Host "已安装版本：v$afterVersion"
-    Write-Host '覆盖范围：docs 五份、两个技能 SKILL.md、自测判据册（除非 -SkipSelfTestKey）、standards/grading.md；并按 install.ps1 处理技能链接/门槛。'
-    Write-Host "下一步：新开 bot 会话；建议运行 .\scripts\update.ps1 -BotName `"$BotName`" -Check，并完成 README 中的装好了吗 / 自测步骤。"
-    exit 0
-} catch {
-    Write-Error "更新失败：$_"
-    exit 1
+} else {
+    Write-Host '步骤 1/3：按 -NoPull 跳过 git pull（使用当前文件）' -ForegroundColor Yellow
 }
+
+$version = [IO.File]::ReadAllText($VersionFile).Trim()
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "无效版本：$version" }
+Write-Host "步骤 2/3：预检 $Repo（v$version）"
+$installer = Join-Path $Repo 'scripts\install.ps1'
+Assert-KitPath $installer
+Assert-KitPath (Join-Path $Repo 'scripts\check.sh')
+if (-not (Get-Command -Name $installer).Parameters.ContainsKey('ExpectedVersion')) {
+    throw "目标仓库缺少支持指定来源和回退的安装脚本：$installer"
+}
+# Windows 上 PATH 中的 bash 可能是 WSL 启动器，优先使用 Git for Windows 自带的 bash。
+$bash = 'bash'
+$git = Get-Command git.exe -ErrorAction SilentlyContinue
+if ($git) {
+    $gitBash = Join-Path (Split-Path (Split-Path $git.Source)) 'bin\bash.exe'
+    if ([IO.File]::Exists($gitBash)) { $bash = $gitBash }
+}
+Push-Location -LiteralPath $Repo
+try {
+    & $bash ./scripts/check.sh
+    if ($LASTEXITCODE -ne 0) { throw "scripts/check.sh 预检失败（退出码 $LASTEXITCODE）" }
+} finally { Pop-Location }
+if ([IO.File]::ReadAllText($VersionFile).Trim() -ne $version) { throw '预检期间仓库版本改变' }
+
+Write-Host '步骤 3/3：备份、安装并核验实际入口'
+& $installer @installArgs -ExpectedVersion $version
+if (-not $?) { throw "安装脚本失败：$installer" }
+Write-Host "已安装版本：v$version"

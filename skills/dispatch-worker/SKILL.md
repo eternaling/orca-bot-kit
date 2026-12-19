@@ -77,12 +77,12 @@ orca orchestration worker-start --worktree 'path:<新工区>' --item <n> \
 
 ## 三条岔路 → 口径在 md
 
-**处置口径（两套状态名、`lost` 先别动、重试要重述位置、改了 spec 算新 Task）只在
+**处置口径（两套状态名、`lost` 先别动、重试位置与停机确认、改了 spec 算新 Task）只在
 `orca-map.md`「三条岔路」那一节。** 本文件只留动作：
 
 1. `orca orchestration worker-show --dispatch <id>` —— 先看清 `state` / `liveness` / `stopReason`
 2. `orca orchestration worker-read --dispatch <id> --source transcript` —— 看它到底干了什么
-3. 该停就 `worker-stop --dispatch <id>`；该问就 `orchestration reply`；该重试就按 md 的规则**重述 `--on` / `--worktree`**（`--agent` / `--model` / `--effort` 会自动继承，不用重述）
+3. 该问就 `orchestration reply`。重试前按 md 岔路一核实退出和位置（同机默认复用工作区，原远程重述 `--on`，跨机指定 `--worktree`）
 4. 主人拍板的，设 Item 的 Needs you
 
 ⚠️ 一条最容易搞错、已写进 md 和 QUIZ 的：`worker-show` 的 `state` 是 **Dispatch** 的状态，
@@ -129,7 +129,7 @@ orca orchestration worker-start --worktree 'path:<新工区>' --item <n> \
 ## 坑（都踩过）
 
 - **派活前先确认目标文件真的存在**：`ls -la <路径>` 再写进 spec。曾经拿自己编的路径去出方案，现场一查就破。
-- **换模型重派同一条活，先 `worker-stop` 旧的**，两个写手写同一份报告会互相覆盖。
+- 换模型重派前核实旧写手已停。`failed` 或 `closed_agent_terminal` 都不能证明退出，`stop_unknown` 先查 `worker-show` 和回执，停机未知不启动第二写手。
 - **停之前先看它有没有已经产出**：查报告文件、看 transcript 到哪一步。曾把一份已写完 25KB 的 worker 当「太慢」停掉。
 - **别用 `head -N` 截断现查结果**：曾把 5 个 bot 看成 3 个，转头去「纠正」一份其实正确的图。查数量用 `--json` 解析。
 - **别把去标签的脏数据当成文档的错**：自己用 `sed` 去标签没处理多行 `<style>`，把 CSS 粘进材料，评审把它当成文档 bug 上报。多行 `<style>` 要用 python 或先 `tr -d '\n'`。

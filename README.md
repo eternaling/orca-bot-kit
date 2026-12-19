@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | 先搞懂 Orca 的结构 | `docs/orca-map.md`（**唯一事实来源**） | 每条都带 CLI 原文，或一条能跑的命令 |
 | 装到一个 bot 身上 | 本文「安装」 | 五个目标路径真的存在，不是它说装好了 |
-| 更新已经装过的 bot | 本文「更新已经装过的 bot」 | `scripts/update.ps1 -Check` 逐项比对九份文件 |
+| 更新已经装过的 bot | 本文「更新已经装过的 bot」 | `scripts/update.ps1 -Check` 比对内容与技能入口 |
 | 确认技能已加载 | 本文「装好了吗」第二步 | 新会话「列出全部 skill 名字」里有 `orca-map` 与 `dispatch-worker`（盘上有 ≠ 生效） |
 | 确认装好了 | 本文「装好了吗？一句话验」 | 一句话答对 + 引出原文片段 |
 | 确认自己学会了 | `docs/QUIZ.md` 的 24 题，判据在 `templates/self-test-key.md` | 每题有一处可核对的依据 |
@@ -29,8 +29,8 @@
 | --- | --- | --- |
 | 包版本 | `4.6.0` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
 | 判据核对基准 / 对账版本 | Orca `1.4.282` | `docs/README.md`、`scripts/build-html.js` 页头、`orca-baseline.txt`；`orca --version` 现查同值 |
-| docs 几份 | **五份** | `scripts/install.ps1` 第 1/5 步的拷贝清单 |
-| 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | **四样 = 脚本第 1/5–4/5 步的内容；第 5/5 步不搬内容，只让它们生效。** |
+| docs 几份 | **五份** | `scripts/install.ps1` 第 1/5 步的预检清单 |
+| 装几样 | **四样**：docs 五份 / 两个技能 / `memory/self-test-key.md` / `standards/grading.md` | 脚本第 1/5–4/5 步预检四样内容，第 5/5 步预检技能入口和信任登记 |
 | Orca registry 里的 agent 几个 | **41 个** | `skill-install-providers-*.js` 的 `Object.freeze([...])`；下面「支持矩阵」逐行列出，`install.ps1` 的 `$Plans` 是同一张表 |
 | 其中本包实测了几种加载路径 | **6 个**（`pi` / `claude` / `codex` / `opencode` / `copilot` / `cline`）；16 个「未核」、19 个「无目录」 | 6+16+19=41。「实测」= 真机跑过对照实验并给出判据命令（逐个见「支持矩阵」），其余只有 Orca 源码依据 |
 | 自测几题 | **24 题**（编号 1–24 连续） | `docs/QUIZ.md` 标题「24 问」与正文「**共 24 题**」 |
@@ -46,7 +46,7 @@
 4. **派完就结束回合，不轮询。** 但要分清结局：成功 / 失败 / 等人类回答（healthy，不是失败）/ 没读到料却照样交付。
 5. **验收看证据不看说法**：实际改动 + 测试证据 + 剩余事项。硬证据是 `orca orchestration worker-read --dispatch <id> --source transcript` 里的原话。
 6. **`stopReason=lost` 先别动。** 原 agent 可能还在跑，此时既不授权发信、也不授权重试——先 `worker-show` 看清再说。
-7. **重试 ≠ 复制。** `--retry-of` 要配 `--task <失败的那个>`；**位置不继承**（`--on` / `--worktree` 要重述），但 `--agent` 会从被重试的 Dispatch 继承、`--model`/`--effort` 在两者都不传时整体继承。**改了 spec 就是新建 Task，不算重试**（`--spec creates a new one`）。
+7. **重试前确认旧写手已停。** `failed` 或 `closed_agent_terminal` 都不能证明退出，停机未知不启动第二写手。`--retry-of` 配原 `--task`，同机省略 `--worktree` 和 `--terminal` 时复用原工作区，原远程重述 `--on`，跨机指定 `--worktree`。改 spec 会新建 Task。详见地图岔路一。
 
 三条最常被说错的事（都会让人形成错判）：
 
@@ -62,7 +62,7 @@
 
 **四样必须一起装。** 技能里全是「去读 md」的引用，只装 `skills/` 不装 `docs/`，技能打开就是一堆断链；`skills/dispatch-worker` 还引用 `standards/grading.md`，不装它同样断链。
 
-**四样 = 脚本第 1/5–4/5 步的内容；第 5/5 步不搬内容，只让它们生效。**
+**脚本先预检四样内容（第 1/5–4/5 步），再预检技能入口和信任登记（第 5/5 步）。** 全部通过后才写入，内容写入份数与链接状态分开报告。
 
 **目标目录已有文件时**（比如装过旧版）：覆盖同名文件就行，**不要清空目录**——里面可能有别人放的东西。
 
@@ -72,7 +72,7 @@
 .\scripts\install.ps1 -BotName "my-bot"
 ```
 
-脚本最后一步（5/5）**按 `bot.json` 里的 `agent` 分派**，做两件事：把技能放到**那个 agent 会读的目录**（per-skill junction，建不了链接就复制并提示），以及**登记已知的门槛**——目前只有 pi 有一道：把这个 bot 的家目录写进 `<home>\.pi\agent\trust.json`，**不写这一条，技能会躺在盘上却不进会话**（原因见下）。
+`-BotName` 只能填 `~/.orca/bots` 下的单个目录名。自定义 `-DocsDir` 请用本机绝对路径，避开仓库、bots 和 pi 配置目录。脚本先读取 `bot.json` 的 `agent`，缺失或无法识别就中止。技能入口优先使用 junction，建不了时复制。对 pi，脚本只补缺失的信任记录，`trust.json` 损坏或已明确拒绝信任此 bot 时，在写入前中止。
 
 - `-SkipSelfTestKey` 是**更新时**才用的开关：它跳过答案册拷贝；这不和「先装齐、通过五路径验收，再答题前手动挪走 key」矛盾。首次安装默认仍装齐；若 key 已在目标目录，自测时机制上只能靠自觉挪走，脚本不会强制隔离。
 - 不想让它动 trust.json：加 `-SkipPiTrust`（代价是自己管：要么手动加那条，要么起会话带 `pi -a`）。
@@ -139,7 +139,7 @@ cp standards/grading.md "$BOT/standards/"
 
 ### 支持矩阵：每个 agent 的技能装到哪（Orca registry 全 41 个）
 
-`install.ps1` 第 5/5 步不是只认 pi。它读 `bot.json` 的 `agent`，把技能放到**那个 agent 会读的目录**；本包能登记的门只有 `pi` 一道，并且每次都打印**哪部分是实测、哪部分未核**。
+`install.ps1` 读取 `bot.json` 的 `agent`，把技能放到**那个 agent 会读的目录**；本包能登记的门只有 `pi` 一道，并且每次都打印**哪部分是实测、哪部分未核**。
 
 三个证据等级，下表逐行标了：
 
@@ -233,18 +233,17 @@ grep -o 'id:`[a-z0-9-]*`' "<Orca>\resources\app.asar.unpacked\out\main\chunks\sk
 
 仓库更新**不会**自动更新 bot 家目录里的副本——改了仓库只改了仓库，得重新装一遍才生效。
 
-**为什么不用直接重跑 `install.ps1`**：那样也能更新（它就是覆盖式拷贝），但少了三步：先 `git pull`、把它拷完的 VERSION 报给你、再跑一遍 `check.sh`。`update.ps1` 就是把这三步串起来的一条命令，因此**别漏下面的 `git pull`**——只重跑 `install.ps1` 而没拉新代码，装进去的还是旧的。
+`update.ps1` 默认先执行 `git pull --ff-only`（`-NoPull` 跳过）。版本、`check.sh`、安装脚本和内容均取自同一仓库，请只指定可信的 `-Repo`。仓库预检通过后，安装器校验路径和配置，将要替换的文件与路径清单备份到 `~/.orca/backups/orca-bot-kit/`。写入或最终核验失败时会回退安装改动并保留备份，已拉取的 Git 提交不回退。
 
 **给 bot 的一句话（复制后替换 bot 名）：**
 
 ```text
-把这个包更新到最新并重装给我：先在仓库目录执行 git pull --ff-only，然后运行 .\scripts\update.ps1 -BotName "<我的名字>"。
+把这个包更新到最新并重装给我，运行 .\scripts\update.ps1 -BotName "<我的名字>"。
 ```
 
-**手动两步（Windows PowerShell）：**
+**手动更新（Windows PowerShell）**
 
 ```powershell
-git pull --ff-only
 .\scripts\update.ps1 -BotName "<bot 名>"
 ```
 
@@ -257,7 +256,7 @@ git pull --ff-only
 ./scripts/check.sh                                  # 仓库检查须全过
 ```
 
-`-Check` 只读比对五份 docs、两个技能、自测判据册和 grading；CRLF/LF 换行差异不计为过期。任一文件不一致或缺失会逐项打印「过期」，并以非零退出。
+`-Check` 只读比对五份 docs、两个技能、自测判据册（可用 `-SkipSelfTestKey` 跳过）和 grading，还核验 agent 对应的技能入口和适用的 pi 信任登记。忽略换行差异，缺失、过期或链接指错会以非零退出。更新时会同步可识别的旧副本，遇到指向其他位置的链接会中止。只有用户级目录的 agent 需显式传 `-GlobalSkills` 才会写入该入口。实际加载仍须在新会话验证。
 
 **常见坑：**
 
@@ -304,7 +303,7 @@ git pull --ff-only
 
 - **`pi`**：这是它的**项目信任门**（pi 1.6.1）。`<bot 家目录>/.agents/skills` 属于「需要项目信任」的资源，而 bot 家目录不在 `~/.pi/agent/trust.json` 里、会话又没有 UI 可问，`defaultProjectTrust` 的默认 `ask` 就落到 `false`，整目录静默丢弃。
   - **对照试验**（判它是这道门，不是没装）：`cd <bot 家目录> && pi -a -p "列出 skill 名字"` —— 带 `-a` 有、不带没有，就是它。
-  - **修**：`install.ps1` 第 5/5 步已替你写进 `trust.json`（`-SkipPiTrust` 可跳过）；手动装的人自己加一条 `"<bot 家目录>": true`（收尾备份一份），或每次起会话带 `pi -a`。
+  - **修**：`install.ps1` 可补登记，已有 `false` 时须由用户决定是否调整 `trust.json`（`-SkipPiTrust` 可跳过）；手动装的人自己加一条 `"<bot 家目录>": true`（收尾备份一份），或每次起会话带 `pi -a`。
 - **`claude`**：实测没有这类门（非交互 `-p` 也注入项目级 `.claude/skills`）。名单里没有就是别的原因：目录不对、或者会话在装之前就开了。
 - **其余 35 个 agent**（16 个「未核」+ 19 个「无目录」）：本包都没实测出「列得出清单」，也不知道它们有没有同类门槛。名单里没有时别断定装坏了，按「支持矩阵」核路径、再按下面「没装好怎么查」逐步排。
 
@@ -451,7 +450,7 @@ Move-Item "$HOME\.orca\self-test-key.offline.md" "$HOME\.orca\bots\<你的 bot �
      会静默过期的副本（v1.11.0 的决定）
 5) 装完先验证真的到位，把输出贴给我：`ls` 五个目标路径是否都在；**再**在新会话里让它
    「列出你能看到的全部 skill 名字」，名单里要有 orca-map 与 dispatch-worker。
-   第 5/5 步按 bot.json 的 agent 分派（目录见 README「支持矩阵」），把它打印的那段「这次做了什么」
+   脚本按 bot.json 的 agent 分派（目录见 README「支持矩阵」），把它打印的那段「这次做了什么」
    一起贴给我——上面写着哪部分是实测、哪部分是未核。
    名单里没有先分清是哪种 agent：pi 是项目信任门（<家目录>/.agents/skills 不登记就静默不加载，
    修法：<home>/.pi/agent/trust.json 加一条 `"<bot 家目录>": true`，先备份；或起会话带 pi -a）；

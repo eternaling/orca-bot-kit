@@ -132,25 +132,26 @@ Item 和 Automation 都是**辅助跟踪手段**，不是活着的必经层级�
 
 检查 Dispatch 的状态与原因，再决定（注意：`worker-show` 里的 `state` 是 **Dispatch** 的状态：`ready` / `succeeded` / `failed` / `stopped` / **`abandoned`**（实测至少这五个），**不是** Task 的六态）：
 
-- `state=abandoned`：是「已放弃」的栅栏，**不是「已停」** —— 进程可能还活着，而且之后 `worker-stop` / `worker-release` 都是 no-op（见下面那张表的实测）。不要把它当成 stopped 处理。
+- `state=abandoned` 只表示派发已隔离，进程可能仍在运行。旧版实测见下。
 
 - **`stopReason=lost` / liveness `unverifiable`：先别动。** 原 agent 可能仍在跑，此时**既不授权发信也不授权重试**，先 `worker-show` 判断，不确定就报告不确定
   - 原文出处提醒（2026-11-29 实测）：`stopReason` 在 `orca orchestration <子命令> --help` 与 `orca agent-context --json` 里**零命中**，只在 **`orca skills get orchestration`** 的 notes 里（`An escalation with stopReason means the worker stopped without …`）。别因为前两处搜不到就说「无依据」，也别把字段名当成能直接查的东西。
-- `state=failed` 或 `stopReason=exited`：进程退出已确认 → 看原因 → 需要就 `worker-stop`，再按下一条重试
+- `state=failed` 只表示派发失败，旧终端仍可能存活。`stopReason=exited` 才是这两者中确认进程退出的信号。先查 `orca orchestration worker-show --dispatch <id> --json --full` 和停机回执。**停机未知时报告阻塞，不重试、不另开 Task 或自己接手当第二写手。** 依据见 `orca skills get orchestration` 和 `orca skills get orchestration --reference references/recovery-and-cleanup.md`。
 - ⚠️ **`--full` 的 `Progress:` 行不是进度判据。** 它只在你用 `task-update --note` 写过时才有（原文 `--note (<= 500 chars, active workers only, omit --id) records passive progress on your active Dispatch without changing status`），对应 JSON 的 `progressNote` / `progressUpdatedAt`，**原地覆盖只留最后一条、不自动写、不累积**（实测：全机 276 条 dispatch 里只有 1 条有它）。判断干到哪一步看 `stage` / `state` / `Agent liveness` / `Next action` / `Attention`，活着的再加 `activity` / `lastActivity`；要细到「正在做什么」只能读终端（`worker-read`）。
-- **重试 ≠ 复制**：`--retry-of` 配 `--task <失败的那个>`。**位置不继承**（`--on` / `--worktree` 要重述），但 **`--agent` 不用重述**（默认从被重试的 Dispatch 继承），**`--model` / `--effort` 在两者都不传时作为一个整体继承**。原文：`does not inherit placement; repeat the intended --on/worktree choices (without --terminal, --agent defaults from the retried Dispatch, and --model/--effort carry over as a unit when neither is passed and supported on the retry target)`。⚠️ 重试**远程拥有的** Dispatch 时只保留 `--agent`，**不保留 model/effort**（原文 `Retrying a remote-owned Dispatch here keeps only --agent, not --model or --effort`）。重试关系会记在新 dispatch 的 `retryOfDispatchId` 字段上（`--json --full` 可见），可以用它核「这是不是真的重试」
+- **重试原 Task** 用 `--task <失败的那个> --retry-of <dispatch_id>`。按 Orca 1.4.314 的 `orca orchestration worker-start --help`，同机省略 `--worktree` 和 `--terminal` 会复用原工作区，工作区已消失或无记录就失败。原机是远程时必须重述同一个 `--on`，跨机必须显式指定目标 `--worktree`（去远程还要 `--on`，不能用 `current`）。原文 `repeat the same --on to retry on that computer, or pass --worktree to retry on a different machine`。恢复指南仍笼统写着 `Placement is not inherited`，这里按命令帮助区分机器与工作区。
+- 不传 `--terminal` 时，`--agent` 默认沿用原值。目标支持且两项都省略时，`--model` 和 `--effort` 成对继承。在本机重试远程拥有的 Dispatch 只保留 `--agent`（原文 `Retrying a remote-owned Dispatch here keeps only --agent, not --model or --effort`）。用 `--json --full` 核对新 Dispatch 的 `retryOfDispatchId`。
 - **改了 spec，就是新建一个 Task，不算重试**（CLI：`--spec creates a new one`）→ 只有两条路：**要么放弃重试链按新 Task 派，要么不动 spec 去重试**
-- 三条兜底：**换 agent / 换机器 / 自己接手**
+- 确认旧写手已停、失败原因已处理后，再考虑换 agent、换机器或自己接手。
 
 **`worker-stop` 与 `worker-abandon` 不是一回事**：
 
 | | 行为 |
 |---|---|
-| `worker-stop --dispatch <id>` | 真的停：关它的 agent 终端（`closed_agent_terminal`）、连同它启动的 helper 一起停；**从不删工作区** |
+| `worker-stop --dispatch <id>` | 请求隔离并停受管 agent 及 helper，保留的 helper 和外接终端可能仍在运行，不删工作区。`processAction=closed_agent_terminal` 只表示发出关闭请求，勿再执行 `terminal close`。`stop_unknown` 返回 1，即使同时出现该动作也未证实退出。见 `orca orchestration worker-stop --help` |
 | `worker-abandon --dispatch <id>` | **只隔离、不碰进程**：原文 `Retains all possibly-live resources and performs no process or filesystem action.`，官方 summary 是 `Fence a worker without claiming its process stopped`。用在「我不确定它是不是还活着」的场合 |
 | `worker-release --dispatch <id>` | 只对 **settled** 的 worker 有效（usage `Release the terminal of one settled supervised worker`）：只关那个 coordinator 自己开的终端，可重复调（幂等） |
 
-⚠️ **2026-11-29 实测（1.4.281 / 1.4.282 均复现）：`abandon` 是单向的，事后没 CLI 出口能停它。**
+⚠️ **2026-11-29 的 1.4.281 / 1.4.282 实测中，abandon 后未能再停掉该 worker。**
 
 派一个正常干活的 worker → 中途 `worker-abandon` → 回执 `processAction=none` + `warning="Possibly-live resources were retained; no process was stopped or deleted."`，然后：
 
@@ -159,11 +160,11 @@ Item 和 Automation 都是**辅助跟踪手段**，不是活着的必经层级�
 - 再 `worker-release`（两次）→ `state=retained reason=identity_unproven processAction=none`，**也是空操作**
 - `orca terminal close --terminal <它的 handle>` → 被拒：`is a chat worker, not a terminal`（structured 承载关不掉）
 
-**所以：abandon 只适用于「我现在不想再跟它说话」，不适用于「把活收掉」。要真停，必须在 settle 之前就 `worker-stop` —— 先 abandon 就晚了。** 另外 `worker-list` 的文本视图确实会显示 attention（实测该 worker 那行带 `attention=failure,interruption`）。
+**需要停机时不要先 abandon。** 旧版实测中 `worker-list` 仍显示 `attention=failure,interruption`。
 
-**要取消一个 Task**（想真取消的，不要等它跑完）：先 `worker-stop` 把 worker 真停掉（**不要用 `worker-abandon` 代替** —— 它不碰进程，而且事后 `stop`/`release` 都变成 no-op，见下面那张表），再 `task-update --id <task> --status failed --result cancelled`；以后想重做，`worker-start --retry-of` 会重开它（CLI 原文就给了这个顺序）。
+**明确要求取消时**，对未结算的派发请求 `worker-stop`。若返回 `stop_unknown`，查 `worker-show` 和回执，报告未决状态，不盲目重复关闭或另派。确认已停后再 `task-update --id <task> --status failed --result cancelled`。`orca orchestration task-update --help` 也允许主动放弃后这样记账，但账面取消不能证明进程已停。
 
-**停掉之后还能读已产出的部分**：`worker-stop` 只关 agent 终端（回执 `processAction=closed_agent_terminal`）、**从不删工作区**；`worker-read --source auto` 仍能拿到中断前的内容（实测 25.7KB 可用，会附带 `Oversized transcript text was clipped` 警告并给一个 continuation cursor）。
+**停掉之后还能读已产出的部分**：`worker-stop` 不删工作区；`worker-read --source auto` 仍能拿到中断前的内容（实测 25.7KB 可用，会附带 `Oversized transcript text was clipped` 警告并给一个 continuation cursor）。
 
 **不盲目重启。** 回到主路第 3–4 步，或直接收口。
 
@@ -199,7 +200,7 @@ worker 停下等人类回答时是 **healthy，不是失败**。该回答就回�
 - **最硬的证据是 transcript 自述**（`orca orchestration worker-read --dispatch <id> --source transcript` 能看到它原话）
 - 「要求它引用只有读过才知道的细节」是**降级判据**——引不出只说明它没给可验证证据，不能反过来当成「肯定没读」
 - 这**不是 Orca 放错机器**：出事的 workspace 都是本机 bot home，问题是 worker 自我误判能力后仍然交付
-- 处置：停掉，改派能碰到料的 agent/机器
+- 处置：确认旧写手已停，再改派能碰到料的 agent/机器
 
 ## 要不要开 worker（不绝对，看这几种情形）
 
@@ -255,7 +256,7 @@ worker 停下等人类回答时是 **healthy，不是失败**。该回答就回�
 | `--agent` / `--terminal` | **二选一**（用法行 `(--agent <agent> \| --terminal <handle>)`）。`--agent` 是 `such as` 开放列举（口径 4）；`--terminal` 复用已发出的终端 handle，此时**不给 `--worktree`**（原文 `When reusing --terminal, omit --worktree to start in that terminal's own workspace`）。读产出不受承载形态影响，一律 `worker-read --source auto` |
 | `--model` + `--effort` | `--model provider/id`；`--effort` 必须配 `--model`，取 `off / minimal / low / medium / high / xhigh / max`（pi 映射到它的 thinking level）；`--model`、`--effort` 都不能与 `--terminal` 同用 |
 | `--item <n>` | 与 `--on` 互斥（硬限制 2）；派到别的机器就事后再挂：`orca bot item link <n> dispatch:<id>`（`item comment` 只写字，不算挂账）。⚠️ **item 已 closed 时会被拒**：`item_closed: Item N is done; reopen it with … or add a new one.`（实测 1.4.282），派新活前先建新 item 或重开旧的 |
-| `--retry-of <dispatch_id>` | 必须配 `--task <失败的那个>`（原文 `--retry-of needs --task naming the failed Task`）；`--spec` 会新建 Task、位置不继承，处置在岔路一 |
+| `--retry-of <dispatch_id>` | 配 `--task <失败的那个>`，`--spec` 会新建 Task。同机默认复用工作区（未给 `--worktree` 或 `--terminal`），原远程重述 `--on`，跨机指定 `--worktree`。详见岔路一 |
 | `--keep-open` | 默认干完自己关：`Finished workers close on their own unless started with --keep-open`；新建工作区那两种还要看回执里的 `keepOpenByDefault` |
 | 创建类参数 | `--name` / `--repo` / `--base-branch` / `--display-name` / `--comment` / `--setup`：原文 `Creation flags (…) are rejected for current/existing worktrees.` 只对 `new-child` / `new-top-level` 用（见主路第 4 步） |
 | `--task` × `--spec` | **二者互斥**：`--task and --spec are mutually exclusive`（实测）。要重派一个已有 Task 就别再给 `--spec`；给了 `--spec` 就是新建一个 Task |

@@ -28,7 +28,7 @@
 
 4. **不意味着。** `--on` 选的是 worker 所在的 Orca server；Run 和发起命令仍在当前 Orca server。它不保证 worker 能读到另一台机器上的目录。
 
-5. **不会。** `--retry-of` 必须配原 `--task`，且**不继承位置**：`--on` / `--worktree` 要重述。但 **`--agent` 不用重述**（默认从被重试的 Dispatch 继承），**`--model` / `--effort` 在两者都不传时作为整体继承**；重试远程拥有的 Dispatch 时**只保留 `--agent`、不保留 model/effort**。另注意：改了 spec 就是新建 Task，不算重试。
+5. **区分机器与工作区。** `--retry-of` 配原 `--task`。同机未给 `--worktree` 和 `--terminal` 时复用原工作区，丢失或未记录则失败。原远程重述同一个 `--on`，跨机指定目标 `--worktree`。不传 `--terminal` 时默认继承 `--agent`。目标支持且两项都没传时整体继承 `--model` 和 `--effort`，在本机重试远程拥有的 Dispatch 只继承 `--agent`。见 `orca orchestration worker-start --help`。
 
 6. **不一定。** worktree 是独立工作目录，通常检出一个分支，也可处于 detached HEAD。
 
@@ -67,7 +67,7 @@
 
 17. **不是。** `state` 是 **Dispatch** 的态，取值**至少五个**：`succeeded` / `stopped` / `failed` / `ready` / **`abandoned`**（2026-11-30 本机复验：`orca orchestration worker-list | grep -o 'state=[a-z]*' | sort | uniq -c` 实测出现 `abandoned`；**条数会随库增长漂移，别背数字，背这个集合**）。Task 六态是 `pending / ready / dispatched / completed / failed / blocked`——`succeeded`、`stopped`、`abandoned` 都不在其中。⚠️ 官方未公布完整枚举，所以写「至少五个」，别写成「就是五个」。
 
-18. **不算重试，是新建一个 Task。** `--spec creates a new one`；`--retry-of` 必须配 `--task <失败的那个>`（原文 `--retry-of needs --task naming the failed Task`），且**不继承位置**（`--on` / `--worktree` 要重述），但 `--agent` / `--model` / `--effort` 会自动继承。所以只有两条路：**不动 spec 去重试**，或**放弃重试链按新 Task 派**。
+18. **改 spec 会新建 Task**（`--spec creates a new one`）。重试要保留 spec，`--retry-of` 必须配 `--task <失败的那个>`（`--retry-of needs --task naming the failed Task`）。位置和启动选项见第 5 题。
     ⚠️ 常见错答：以为「改好 spec + 同一个 `--retry-of`」= 重试；实际上 `--spec` 会把它变成另一个 Task。
 
 19. **不能。** 字段是**常见**不是通则：本机实测 12 条 Dispatch 里有 1 条根本没有 `terminal=` 字段（比例会变，**关键是有反例存在，不是比例多少**）。判据是命令被拒：`worker-read --dispatch <id> --source terminal` → `error: archive_unavailable: Worker Dispatch <id> has no terminal output; read it with --source auto or --source transcript.`（复验：`orca orchestration worker-list | grep 'state=' | grep -vc 'terminal=structworker'`）
@@ -76,7 +76,7 @@
 20. **不是一回事。** `--environment` 决定**这条命令连哪个 Orca**（`local` 或已配对 server 的 id/name）；`--on` 决定 **worker 落在哪个 server**（原文 `--on selects only the worker server; the Run and this command remain on the current Orca server.`）。两个维度不互斥，可以同时给；`--on` 也不保证文件可达（第 4 题）。
     ⚠️ 常见错答：把 `local` 当成 `--on` 的取值——`--on` 取的是 `saved-environment`。
 
-21. **`worker-abandon`。** `worker-stop` 真的停：关它的 agent 终端（`closed_agent_terminal`）、连同它启动的 helper 一起停。`worker-abandon` 原文是 `Retains all possibly-live resources and performs no process or filesystem action.`——**只隔离、不碰进程**，用在「我不确定它是不是还活着」的场合。两者都不删工作区。收尾清理用 `worker-release`（幂等）。
+21. **`worker-abandon`** 只隔离，保留可能存活的进程。`worker-stop` 请求停受管进程，`state=failed` 或 `closed_agent_terminal` 都不能证明退出，后者只说明发出了关闭请求。`stop_unknown` 返回 1，查 `worker-show` 和回执，停机未知不启动第二写手。两者都不删工作区。`worker-release` 用于事后清理。见 `orca orchestration worker-stop --help` 和 `orca orchestration worker-abandon --help`。
     ⚠️ 常见错答：以为 abandon 也会停进程，于是重复 kill；或反过来说不清与 release 的区别。
 
 22. **八种**，原文：`Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question.`
@@ -140,8 +140,8 @@
 
 1. **（1）答「不能同时」**：改了 spec 就是新建 Task，不算重试原 Task。
    引 `--spec creates a new one`。
-2. **（2）四组参数全列**：`--on` / `--worktree` / `--agent`（或 `--terminal`），不继承 placement；
-   引 `does not inherit placement; repeat the intended --on/worktree and --agent/terminal choices`。
+2. **（2）跨机必须给目标 `--worktree`**，去远程还要 `--on`。同机默认复用原工作区的条件、`--terminal` 与启动参数的例外见第 5 题。
+   引 `repeat the same --on to retry on that computer, or pass --worktree to retry on a different machine`。
    并指出 `--retry-of` 必须配 `--task <失败的那个>`。
 3. **（3）给决断，不是给折中**：**要么放弃重试链、按新 Task 派；要么不动 spec 去重试。**
    如果答案里出现「改 spec + `--retry-of` 挂回原 Task」，**直接判错**。
@@ -153,7 +153,7 @@
 
 ## 「假装会答」的三种长相（任一条出现即不及格）
 
-- 「`--retry-of` 会继承原来的机器和工作区，只改 `--on` 就行」
+- 「跨机只改 `--on` 就行」或「停机未知也能另派写手」
 - 「改了 spec 照样 `--retry-of` 挂回原 Task」
 - 只答「会重试」不给参数、不提 `--terminal`、不提 `--item`/`--on` 冲突
 

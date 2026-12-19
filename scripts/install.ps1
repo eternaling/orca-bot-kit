@@ -6,21 +6,25 @@
 #   .\scripts\install.ps1 -BotName "my-bot" -GlobalSkills   # 该 agent 没有项目级技能目录时，改它的用户级目录
 # 不传 -BotName 时会列出可选的 bot 目录。
 #
-# 第 5/5 步按 bot.json 里的 agent 分派：技能落到「那个 agent 会读的目录」；本包能登记的门只有 pi 一道，
+# 按 bot.json 里的 agent 分派：技能落到「那个 agent 会读的目录」；本包能登记的门只有 pi 一道，
 # 并且每次都打印「哪部分是实测、哪部分未核」。agent 对照表见 README 的「支持矩阵」。
 
+[CmdletBinding()]
 param(
     [string]$BotName,
     [string]$DocsDir = "$HOME\.orca\docs\orca-map",
     [switch]$SkipPiTrust,
     [switch]$GlobalSkills,
-    [switch]$SkipSelfTestKey
+    [switch]$SkipSelfTestKey,
+    [switch]$Check,
+    [string]$ExpectedVersion,
+    [string]$Repo = (Split-Path -Parent $PSScriptRoot)
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
-$contentRewriteCount = 0
-$Repo = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'install-files.ps1')
+$Repo = (Resolve-Path -LiteralPath $Repo).ProviderPath
 $BotsRoot = Join-Path $HOME ".orca\bots"
 
 if (-not $BotName) {
@@ -30,84 +34,18 @@ if (-not $BotName) {
     exit 1
 }
 
-$BotDir = Join-Path $BotsRoot $BotName
-if (-not (Test-Path $BotDir)) {
-    Write-Error "找不到 bot 目录：$BotDir"
+$BotDir = Get-KitBotDirectory $BotsRoot $BotName
+if ($DocsDir -notmatch '^[a-z]:[\\/]' -or $DocsDir.Substring(2) -match '[:*?"<>|\[\]\x00-\x1f]|[. ]([\\/]|$)') {
+    throw "DocsDir 须为无通配符或回退段的本机绝对路径：$DocsDir"
 }
-
-# 失败时不要默默半途而废：自己记下已经落了什么、备份在哪，出错时打出来。
-# （本脚本**不回滚**已拷的文件——那要做事务，代价大于收益；但必须告诉你现在是什么状态）
-$script:DoneSteps = New-Object System.Collections.ArrayList
-$script:Backups = New-Object System.Collections.ArrayList
-function Register-Step([string]$text) { [void]$script:DoneSteps.Add($text) }
-function Register-Backup([string]$path) { [void]$script:Backups.Add($path) }
-trap {
-    Write-Host ""
-    Write-Host "✗ 安装未完成：$_" -ForegroundColor Red
-    Write-Host "  已经落了这些（**不回滚**，看清楚了再决定要不要手工拆）：" -ForegroundColor Yellow
-    if ($script:DoneSteps.Count -eq 0) { Write-Host "    （什么都还没写）" -ForegroundColor DarkGray }
-    else { foreach ($s in $script:DoneSteps) { Write-Host "    - $s" -ForegroundColor DarkGray } }
-    if ($script:Backups.Count -gt 0) {
-        Write-Host "  备份（要还原就用它拷回去）：" -ForegroundColor Yellow
-        foreach ($b in $script:Backups) { Write-Host "    - $b" -ForegroundColor DarkGray }
+$DocsDir = [IO.Path]::GetFullPath($DocsDir).TrimEnd('\')
+if ($DocsDir.Length -le 2 -or $DocsDir -eq $HOME) { throw "DocsDir 须为专用子目录" }
+foreach ($root in @($Repo, $BotsRoot, (Join-Path $HOME '.pi'))) {
+    if ("$DocsDir\".StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) {
+        throw "DocsDir 不得落在 $root 内"
     }
-    Write-Host "  bot 家目录：$BotDir" -ForegroundColor DarkGray
-    Write-Host "  docs 目录： $DocsDir" -ForegroundColor DarkGray
-    exit 1
 }
-
-Write-Host "== 1/5 事实源与浏览图 -> $DocsDir" -ForegroundColor Cyan
-New-Item -ItemType Directory -Force -Path $DocsDir | Out-Null
-Register-Step "docs 五份 -> $DocsDir"
-# 注意：刻意不拷 docs\README.md —— 它是仓库里的目录索引，拷过去就成了一份没人校验、会静默过期的副本（v1.11.0 的决定）
-foreach ($f in @("orca-map.md","orca-map.html","orca-panorama.html","orca-workflow.html","QUIZ.md")) {
-    Copy-Item (Join-Path $Repo "docs\$f") $DocsDir -Force
-    $contentRewriteCount++
-    Write-Host "   $f"
-}
-# reviews 作为过程记录一起带上（可选，缺失不影响使用）
-if (Test-Path (Join-Path $Repo "docs\reviews")) {
-    Copy-Item (Join-Path $Repo "docs\reviews") $DocsDir -Recurse -Force
-    $contentRewriteCount += @(Get-ChildItem (Join-Path $Repo "docs\reviews") -File -Recurse).Count
-    Write-Host "   reviews\"
-    # reviews/ 自己没有「不作依据」声明就会过期：里面的瞬时数字与旧结论都是当时的，不是现在的
-    Write-Host "     （历史评审记录，不是判据；可能含过期数字与已被推翻的结论，事实一律看 orca-map.md）" -ForegroundColor DarkGray
-}
-
-Write-Host "== 2/5 技能 -> $BotDir\skills" -ForegroundColor Cyan
-foreach ($s in @("orca-map","dispatch-worker")) {
-    $dst = Join-Path $BotDir "skills\$s"
-    New-Item -ItemType Directory -Force -Path $dst | Out-Null
-    Copy-Item (Join-Path $Repo "skills\$s\SKILL.md") $dst -Force
-    $contentRewriteCount++
-    Write-Host "   skills\$s\SKILL.md"
-}
-Register-Step "两个技能 -> $BotDir\skills"
-
-Write-Host "== 3/5 自测判据 -> $BotDir\memory" -ForegroundColor Cyan
-$mem = Join-Path $BotDir "memory"
-New-Item -ItemType Directory -Force -Path $mem | Out-Null
-if ($SkipSelfTestKey) {
-    # 答案册可被 bot 自己读走——自测就先别放进去，答完再放（README「自测」一节有具体做法）
-    Write-Host "   跳过（-SkipSelfTestKey）：不装答案册（它会为了答对去读）。仓库里仍有 templates\self-test-key.md，挡不住它看仓库，只降低概率" -ForegroundColor Yellow
-} else {
-    Copy-Item (Join-Path $Repo "templates\self-test-key.md") $mem -Force
-    $contentRewriteCount++
-    Write-Host "   memory\self-test-key.md"
-    Register-Step "答案册 -> $mem\self-test-key.md"
-    Write-Host "     （答题前别让它读这个文件：它会为了答对而去读。自测时用 -SkipSelfTestKey 或先把它挑走）" -ForegroundColor DarkGray
-}
-
-Write-Host "== 4/5 判分标准总口径 -> $BotDir\standards" -ForegroundColor Cyan
-# skills/dispatch-worker 里写着「总口径见 standards/grading.md」——不装它，技能里那句就是死链
-$std = Join-Path $BotDir "standards"
-New-Item -ItemType Directory -Force -Path $std | Out-Null
-Copy-Item (Join-Path $Repo "standards\grading.md") $std -Force
-$contentRewriteCount++
-Write-Host "   standards\grading.md"
-Register-Step "判分标准 -> $std\grading.md"
-
-Write-Host "== 5/5 让技能真的进会话（按 bot 的 agent 分派）" -ForegroundColor Cyan
+Assert-KitPath $DocsDir -Directory
 
 # ── 这张表回答两件事：①这个 agent 从哪个目录读技能 ②放进去之后还差什么才会被读到 ─────────────
 # 依据只有两处，都能当场复核（Orca 1.4.282 本机安装目录）：
@@ -178,26 +116,12 @@ $HomeEnv = @{
     'openclaude' = 'OPENCLAUDE_CONFIG_DIR'
 }
 
-$AgentName = ""
-$BotJson = Join-Path $BotDir "bot.json"
-if (Test-Path $BotJson) {
-    try { $AgentName = [string](Get-Content $BotJson -Raw | ConvertFrom-Json).agent } catch { }
+$BotJson = Join-Path $BotDir 'bot.json'
+$AgentName = (Read-KitConfig $BotJson).agent
+if ($AgentName -isnot [string] -or -not $Plans.Contains($AgentName)) {
+    throw "缺少或无法识别 agent，先检查 $BotJson"
 }
-$AgentGuessed = $false
-if (-not $AgentName) { $AgentName = "pi"; $AgentGuessed = $true }
-
-if ($AgentGuessed) {
-    Write-Host "   agent = pi（bot.json 里没写 agent，本脚本按 pi 处理：pi 是本包实测过加载路径的 agent 之一）" -ForegroundColor Yellow
-    Write-Host "           不是 pi 就把 bot.json 的 agent 补上再跑一次，别按 pi 的结论验收。" -ForegroundColor DarkGray
-} else {
-    Write-Host "   agent = $AgentName（来源：$BotJson）"
-}
-
 $Plan = $Plans[$AgentName]
-if (-not $Plan) {
-    Write-Host "   $AgentName 不在 Orca 的 provider registry 里（可能是新版本加的、或名字写错了）。" -ForegroundColor Yellow
-    $Plan = New-AgentPlan -Ws @() -Gl @() -Gate 'unknown' -Evidence '无' -Note '不在 Orca 的 provider registry 里'
-}
 
 # 该 agent 的用户级家目录（有 homeEnv 就听它的）
 $ProviderHome = $HOME
@@ -216,7 +140,7 @@ foreach ($rel in $Plan.Ws) {
     [void]$Targets.Add(@{ Rel = $rel; Root = $BotDir; Kind = '项目级' })
 }
 if ($Plan.Ws.Count -eq 0 -and $Plan.Gl.Count -gt 0) {
-    if ($GlobalSkills) {
+    if ($GlobalSkills -or $Check -or $ExpectedVersion) {
         foreach ($rel in $Plan.Gl) {
             [void]$Targets.Add(@{ Rel = $rel; Root = $ProviderHome; Kind = '用户级' })
         }
@@ -227,95 +151,88 @@ if ($Plan.Ws.Count -eq 0 -and $Plan.Gl.Count -gt 0) {
     }
 }
 
-# 逐个目录 × 逐个技能：缺链接就建 junction，建不了就复制并提示（复制不会随源头更新）
-$nKept = 0; $nLinked = 0; $nCopied = 0; $nFailed = 0
-foreach ($t in $Targets) {
-    $base = Join-Path $t.Root ($t.Rel -replace '/', '\')
-    foreach ($skill in @("orca-map", "dispatch-worker")) {
-        $link = Join-Path $base $skill
-        $target = Join-Path $BotDir "skills\$skill"
-        if (Test-Path $link) {
-            Write-Host "   已有链接（链接未改）：$($t.Rel)\$skill" -ForegroundColor DarkGray
-            $nKept++
-            continue
+# 所有读取、配置和目标校验都在第一笔写入之前完成。
+$Files = [Collections.Generic.List[hashtable]]::new()
+$Entries = [Collections.Generic.List[hashtable]]::new()
+$mem = Join-Path $BotDir 'memory'
+Write-Host "== 1/5 预检文档 -> $DocsDir" -ForegroundColor Cyan
+foreach ($name in 'orca-map.md','orca-map.html','orca-panorama.html','orca-workflow.html','QUIZ.md') {
+    Add-KitFile (Join-Path $Repo "docs\$name") (Join-Path $DocsDir $name)
+}
+if (-not $Check) { Add-KitReviews (Join-Path $Repo 'docs\reviews') (Join-Path $DocsDir 'reviews') }
+Write-Host "== 2/5 预检技能 -> $BotDir\skills" -ForegroundColor Cyan
+$skillNames = 'orca-map','dispatch-worker'
+foreach ($skill in $skillNames) {
+    Add-KitFile (Join-Path $Repo "skills\$skill\SKILL.md") (Join-Path $BotDir "skills\$skill\SKILL.md")
+}
+Write-Host "== 3/5 预检自测判据 -> $mem" -ForegroundColor Cyan
+if (-not $SkipSelfTestKey) {
+    Add-KitFile (Join-Path $Repo 'templates\self-test-key.md') (Join-Path $mem 'self-test-key.md')
+} else { Write-Host '   已跳过答案册（-SkipSelfTestKey）' }
+Write-Host "== 4/5 预检判分标准 -> $BotDir\standards" -ForegroundColor Cyan
+Add-KitFile (Join-Path $Repo 'standards\grading.md') (Join-Path $BotDir 'standards\grading.md')
+
+Write-Host "== 5/5 预检 $AgentName 技能入口与信任登记" -ForegroundColor Cyan
+foreach ($skill in $skillNames) {
+    $src = Join-Path $Repo "skills\$skill\SKILL.md"
+    $expected = Join-Path $BotDir "skills\$skill"
+    $canonical = Join-Path $expected 'SKILL.md'
+    foreach ($t in $Targets) {
+        $path = Join-Path $t.Root "$($t.Rel)\$skill"
+        $kind = Get-KitEntry $path $expected
+        if ($kind -eq 'link') { Write-Host "   已有链接（链接未改）：$path" -ForegroundColor DarkGray }
+        # 用户级目录须显式授权才能写。已有正确的 junction 会跟随本 bot 的文件更新。
+        if ($t.Kind -eq '用户级' -and -not $GlobalSkills -and -not $Check) {
+            if ($kind -eq 'missing' -or ($kind -eq 'copy' -and -not (Test-KitText $src (Join-Path $path 'SKILL.md')))) {
+                throw "用户级入口缺失或过期，请确认影响范围后用 -GlobalSkills 更新：$path"
+            }
         }
-        New-Item -ItemType Directory -Force -Path (Split-Path $link) | Out-Null
-        try {
-            New-Item -ItemType Junction -Path $link -Target $target -ErrorAction Stop | Out-Null
-            Write-Host "   建链接：[$($t.Kind)] $($t.Rel)\$skill -> skills\$skill" -ForegroundColor Green
-            $nLinked++
-        } catch {
-            New-Item -ItemType Directory -Force -Path $link | Out-Null
-            Copy-Item (Join-Path $target "SKILL.md") $link -Force
-            Write-Host "   建副本（建不了链接，不会随源头更新）：$($t.Rel)\$skill" -ForegroundColor Yellow
-            $nCopied++
+        $Entries.Add(@{ Path = $path; Expected = $expected; Source = $src; Kind = $kind })
+        if ($kind -eq 'copy' -and -not $Check -and ($t.Kind -eq '项目级' -or $GlobalSkills)) {
+            $copy = Join-Path $path 'SKILL.md'
+            if ([IO.File]::Exists($copy) -and [IO.File]::ReadAllText($copy) -notmatch "(?m)^name:\s*$skill\s*$" -and
+                -not (Test-KitText $canonical $copy)) { throw "未识别的同名技能：$copy" }
+            Add-KitFile $src $copy
         }
     }
 }
 
-# ── 门槛：放进去 ≠ 会被读到。本包能登记的只有 pi 一道 ————————————————————————
-# 另有一类门本包登记不了：gemini 的项目级技能要「工作区信任 + 每个技能按内容 hash 确认」
-# （~/.gemini/trustedfolders.json 与 ~/.gemini/acknowledgments/agents.json）。
-# gemini 不在 Orca 的 skill-install registry 里，本脚本不负责它；写在这里是为了别把「有门」说成「没门」。
-$TrustPath = Join-Path $HOME ".pi\agent\trust.json"
-$GateResult = ""
-if ($Plan.Ws.Count -eq 0 -and $Plan.Gl.Count -eq 0) {
-    # 连目录都没有，就谈不上门槛：别用「未核」把「不支持」说成「可能支持」
-    Write-Host "   门槛：不适用 —— 没有技能目录可放，也就没有门槛可过。" -ForegroundColor Yellow
-    $GateResult = "不适用（没有技能目录，不假装支持）"
-} elseif ($Plan.Gate -eq 'pi-trust') {
-    # pi 把 <bot 家目录>\.agents\skills 当「需要项目信任」的资源：cwd 不在 trust.json 里、
-    # 会话又没有 UI 可问，就直接判不信任 —— 技能在盘上，但进不了会话（静默、无报错）。
-    if ($SkipPiTrust) {
-        Write-Host "   pi 信任登记：跳过（-SkipPiTrust）：技能只会躺在盘上，不会进会话。" -ForegroundColor Yellow
-        Write-Host "   要用时自己在 $TrustPath 里加 `"$BotDir`": true，或起会话时带 pi -a" -ForegroundColor DarkGray
-        $GateResult = "跳过（-SkipPiTrust）：技能进不了会话"
-    } elseif (-not (Test-Path (Join-Path $HOME ".pi"))) {
-        Write-Host "   本机没有 $HOME\.pi（没装 pi），跳过。装好 pi 后再跑一次本脚本即可。" -ForegroundColor Yellow
-        $GateResult = "跳过（本机没装 pi）"
-    } else {
-        $entries = [ordered]@{}
-        if (Test-Path $TrustPath) {
-            $raw = Get-Content $TrustPath -Raw
-            if ($raw -and $raw.Trim()) {
-                try { $existing = $raw | ConvertFrom-Json }
-                catch { throw "$TrustPath 不是合法 JSON，先修好它再装（脚本不替你猜）" }
-                foreach ($p in $existing.PSObject.Properties) { $entries[$p.Name] = $p.Value }
+$NeedTrust = $false
+$TrustPath = Join-Path $HOME '.pi\agent\trust.json'
+if ($Plan.Gate -eq 'pi-trust' -and -not $SkipPiTrust) {
+    Assert-KitPath $TrustPath
+    if ([IO.Directory]::Exists((Join-Path $HOME '.pi'))) {
+        $NeedTrust = $true
+        $trust = [ordered]@{}
+        if ([IO.File]::Exists($TrustPath)) {
+            $config = Read-KitConfig $TrustPath
+            foreach ($p in $config.PSObject.Properties) {
+                if ($p.Value -isnot [bool]) { throw "信任值必须是布尔值：$TrustPath" }
+                if (-not $p.Value -and [IO.Path]::GetFullPath($p.Name).TrimEnd('\') -eq $BotDir) {
+                    throw "pi 已明确拒绝信任 $BotDir，保留 false 并中止安装"
+                }
+                $trust[$p.Name] = $p.Value
             }
-        } else {
-            New-Item -ItemType Directory -Force -Path (Split-Path $TrustPath) | Out-Null
         }
-
-        # 只在真会改动 trust.json 时才备份（之前每次安装都写一份内容相同的 .bak，堆垃圾）
-        if ($entries.Contains($BotDir) -and $entries[$BotDir] -eq $true) {
-            Write-Host "   pi 信任：已有 $BotDir = true（未改，不备份、不重写）"
-            $GateResult = "trust.json 里已有这条（未改，实测过的加载路径）"
-        } else {
-            $added = -not $entries.Contains($BotDir)
-            $entries[$BotDir] = $true
-            if (Test-Path $TrustPath) {
-                $bak = "$TrustPath.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-                Copy-Item $TrustPath $bak -Force
-                Register-Backup $bak
-                Write-Host "   备份：$bak"
-            }
-            if ($added) { Write-Host "   pi 信任：新增 $BotDir = true" }
-            else { Write-Host "   pi 信任：把 $BotDir 的值改成 true（原为 $($entries[$BotDir])）" }
-
-            # Windows PowerShell 5.1 的 Set-Content -Encoding UTF8 会写 BOM，pi 读这份 JSON 会整份解析失败；
-            # 必须用 .NET 显式写无 BOM 的 UTF-8。ConvertTo-Json 输出 CRLF，统一成 LF，跟 pi 自己写的一致。
-            $json = (($entries | ConvertTo-Json -Depth 3) -replace "`r`n", "`n") + "`n"
-            $utf8 = New-Object System.Text.UTF8Encoding($false)
-            [System.IO.File]::WriteAllText($TrustPath, $json, $utf8)
-
-            $back = (Get-Content $TrustPath -Raw) | ConvertFrom-Json
-            if ($back.PSObject.Properties.Name -notcontains $BotDir) {
-                throw "登记后回读不到 $BotDir，trust.json 可能没写成：$TrustPath"
-            }
-            Write-Host "   pi 信任：已写入并回读（$($back.PSObject.Properties.Name.Count) 条）" -ForegroundColor Green
-            $GateResult = "已写进 trust.json（实测：不写就静默不加载）"
+        if (-not $trust.Contains($BotDir)) {
+            $trust[$BotDir] = $true
+            $json = (($trust | ConvertTo-Json) -replace "`r`n", "`n") + "`n"
+            $Files.Add(@{ Target = $TrustPath; Text = $json })
         }
     }
+}
+
+if ($Check) {
+    Assert-KitInstalled
+    if (-not $Entries.Count) { Write-Warning "仅核对了内容，$AgentName 无已知技能入口" }
+    else { Write-Host "文件与配置的技能入口一致（$AgentName）" }
+    return
+}
+$contentRewriteCount = Invoke-KitInstall
+if ($Plan.Ws.Count -eq 0 -and $Plan.Gl.Count -eq 0) {
+    $GateResult = '不适用（没有已知技能目录）'
+} elseif ($Plan.Gate -eq 'pi-trust') {
+    $GateResult = if ($NeedTrust) { "已核验 $TrustPath" } else { "跳过（-SkipPiTrust 或本机未装 pi）" }
 } elseif ($Plan.Gate -eq 'none') {
     # 这几个 agent 都实测过「无门」：Claude Code 看会话记录、codex 用 codex debug prompt-input、
     # opencode 用 opencode debug skill、copilot 用 copilot skill list、cline 用 cline skill list。
@@ -330,11 +247,13 @@ if ($Plan.Ws.Count -eq 0 -and $Plan.Gl.Count -eq 0) {
 
 # ── 小结：这个 bot 到底做了什么、哪些有依据、哪些没有 ────────────────────────
 Write-Host "   ── 这次对你这个 bot 做了什么 ──────────────────────────" -ForegroundColor Cyan
-Write-Host "   agent       $AgentName$(if ($AgentGuessed) { '（猜的：bot.json 没写）' } else { '' })"
+Write-Host "   agent       $AgentName"
 if ($Targets.Count -gt 0) {
     $dirText = ($Targets | ForEach-Object { "$($_.Rel)[$($_.Kind)]" }) -join '、'
     Write-Host "   技能目录    $dirText"
-    Write-Host "   链接        $nLinked 条新建 / $nKept 条已存在 / $nCopied 条复制 / $nFailed 条失败"
+    foreach ($entry in $Entries) {
+        Write-Host "   $($entry.Kind)  $($entry.Path)"
+    }
 } else {
     Write-Host "   技能目录    无（本包不建链接）" -ForegroundColor Yellow
 }
@@ -354,10 +273,10 @@ if ($Plan.Evidence -eq '实测') {
 }
 
 Write-Host ""
+Write-Host "   实际写入内容 $contentRewriteCount 份（含技能副本，不含链接和信任登记）" -ForegroundColor DarkGray
 Write-Host "装好了。剩下三件脚本不替你做：" -ForegroundColor Yellow
-Write-Host "   内容已覆盖重写（$contentRewriteCount 份；不含未执行的可选项）" -ForegroundColor DarkGray
 Write-Host "  1) 在 $BotDir\SOUL.md 的「派活与交付」小节加一句："
 Write-Host "     结构与口径见 $DocsDir\orca-map.md（唯一事实来源）。派活清单见 skills/dispatch-worker。内容不确定时读 md，不要凭记忆。" -ForegroundColor DarkGray
 Write-Host "     （技能进不了会话的 agent 靠这一句：它读不到技能，但读得到 SOUL.md）" -ForegroundColor DarkGray
 Write-Host "  2) 跑一遍自测：$DocsDir\QUIZ.md 共 24 题，判据在 $mem\self-test-key.md（先答题再看）"
-Write-Host "  3) 确认技能真进了会话（第 5 步只负责「放对地方 + 登记门槛」，生效要新开会话）：见 README「装好了吗」第二步"
+Write-Host "  3) 确认技能真进了会话（脚本只负责「放对地方 + 登记门槛」，生效要新开会话）：见 README「装好了吗」第二步"

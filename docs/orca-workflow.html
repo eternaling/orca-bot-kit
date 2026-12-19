@@ -106,9 +106,9 @@
     <div class="grid">
       <div class="br">
         <h3><span class="d2"></span>失败 / 卡死</h3>
-        <p>先看 Dispatch 的状态与原因（<code>worker-show</code> 的 <code>state</code> 是 <b>Dispatch</b> 至少五态 <code>ready / succeeded / failed / stopped / abandoned</code>（<code>abandoned</code> 不等于已停：进程可能还活着且事后 stop/release 都是 no-op），不是 Task 六态），再分开处置：<b><code>stopReason=lost</code> / liveness <code>unverifiable</code> 先别动</b>——原 agent 可能仍在跑，此时<b>既不授权发信也不授权重试</b>，先 <code>worker-show</code> 判断，不确定就报告不确定；<code>state=failed</code> 或 <code>stopReason=exited</code> 才是进程退出已确认，看原因、需要就 <code>worker-stop</code>。<b>重试 ≠ 复制</b>：<code>--retry-of</code> 配 <code>--task &lt;失败的那个&gt;</code>，<b>位置不继承</b>（<code>--on</code> / <code>--worktree</code> 要重述），但 <code>--agent</code> 会从被重试的 Dispatch 自动继承、<code>--model</code>/<code>--effort</code> 也会在两者都不传时整体继承。<b>改了 spec，就是新建一个 Task，不算重试</b>（CLI：<code>--spec creates a new one</code>）——那就只有两条路：要么放弃重试链按新 Task 派，要么不动 spec 去重试。三条兜底：换 agent / 换机器 / 自己接手。不盲目重启。</p>
+        <p>先查 <code>worker-show</code>。Dispatch 的 <code>state=failed</code> 不能证明退出，<code>stopReason=exited</code> 才确认退出。<code>lost</code> 或 <code>unverifiable</code> 时不发信、不重试。<b>停机未知不启动第二写手。</b>确认已停后，重试用 <code>--retry-of</code> 配原 <code>--task</code>。同机省略 <code>--worktree</code> 和 <code>--terminal</code> 时复用原工作区，原远程重述 <code>--on</code>，跨机指定 <code>--worktree</code>。改 spec 会新建 Task。</p>
         <div class="to">→ 回主路第 3–4 步，或直接收口</div>
-        <p style="margin-top:8px"><b>三种收场别搞混</b>：<code>worker-stop</code> 真的停（关终端、带 helper）；<code>worker-abandon</code> <b>只隔离不碰进程</b>（<code>Retains all possibly-live resources and performs no process or filesystem action.</code>）；<code>worker-release</code> 是完事后的清理（幂等）。<b>要取消 Task</b>：先 stop/abandon，再 <code>task-update --status failed --result cancelled</code>。</p>
+        <p style="margin-top:8px"><b>三种收场</b>　<code>worker-stop</code> 请求停机，<code>closed_agent_terminal</code> 仅表示已发出关闭请求，<code>stop_unknown</code> 时查回执和 <code>worker-show</code>。<code>worker-abandon</code> 只隔离不碰进程。<code>worker-release</code> 做事后清理。</p>
       </div>
       <div class="br">
         <h3><span class="d3"></span>等你确认 / 要授权</h3>
@@ -119,7 +119,7 @@
       <div class="br">
         <h3><span class="d1"></span>能力不符（这次真发生了）</h3>
         <p>它没读到原文却照样写报告。最硬的证据是 <b>transcript 自述</b>（worker-read 能看到它原话）；「要求它引用只有读过才知道的细节」是降级判据——引不出只说明它没给可验证证据，不能反过来当成“肯定没读”。注意：这<b>不是 Orca 放错机器</b>——出事的 workspace 都是本机 bot home，问题是 worker 自我误判能力后仍然交付。</p>
-        <div class="to">→ 停掉，改派能碰到料的 agent/机器</div>
+        <div class="to">→ 确认旧写手已停，再改派能碰到料的 agent/机器</div>
       </div>
     </div>
   </div>
