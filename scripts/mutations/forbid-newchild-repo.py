@@ -15,12 +15,12 @@ def main() -> int:
         print(f"forbid-newchild-repo: 读不到 {p}: {exc}")
         return 1
 
-    old = "--worktree new-top-level"
+    old = "--worktree path:&lt;已核验工区&gt;"
     if old not in s:
         print(f"forbid-newchild-repo: {p} 里找不到 {old}")
         return 1
 
-    s = s.replace(old, "--worktree new-child", 1)
+    s = s.replace(old, "--worktree new-child --repo &lt;项目&gt;", 1)
 
     try:
         with open(p, "w", encoding="utf-8", newline="\n") as fh:
@@ -29,7 +29,7 @@ def main() -> int:
         print(f"forbid-newchild-repo: 写不回 {p}: {exc}")
         return 1
 
-    print(f"forbid-newchild-repo: {old} -> --worktree new-child（同行还有 --repo）")
+    print(f"forbid-newchild-repo: {old} -> --worktree new-child（同行注入 --repo）")
     return 0
 
 

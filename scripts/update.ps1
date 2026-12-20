@@ -47,9 +47,29 @@ $installArgs = @{
 if ($Check) {
     # 只读模式不执行外部仓库里的代码，尤其不能让旧版安装脚本忽略 -Check。
     & (Join-Path $PSScriptRoot 'install.ps1') @installArgs -Check -ExpectedVersion $beforeVersion
-    Write-Host "全部一致（v$beforeVersion）"
+    Write-Host "所选核验范围一致（v$beforeVersion），实际加载需另验"
     return
 }
+
+# 在 git pull 和仓库脚本可能写入之前先读本机配置。安装器仍会独立重读。
+$agent = (Read-KitConfig (Join-Path $BotDir 'bot.json')).agent
+if ($agent -isnot [string] -or [string]::IsNullOrWhiteSpace($agent)) { throw 'bot.json 缺少有效 agent' }
+if ($agent -eq 'pi' -and -not $SkipPiTrust) {
+    $null = Read-KitTrust (Join-Path $HOME '.pi\agent\trust.json') $BotDir
+}
+
+# Windows 上 PATH 中的 bash 可能是 WSL 启动器，优先使用 Git for Windows 自带的 bash。
+$bash = 'bash'
+$git = Get-Command git.exe -ErrorAction SilentlyContinue
+if ($git) {
+    $gitBash = Join-Path (Split-Path (Split-Path $git.Source)) 'bin\bash.exe'
+    if ([IO.File]::Exists($gitBash)) { $bash = $gitBash }
+}
+# 在拉取之前检查同一个 Bash 里的运行时。旧版 -Repo 也可能跳过缺依赖的检查。
+& $bash -c 'python --version 2>&1 | grep -q ^Python[[:space:]]3[.] || exit 31; node --version >/dev/null 2>&1 || exit 32'
+if ($LASTEXITCODE -eq 31) { throw '预检需要 Git Bash 可用的 Python 3 (python)' }
+if ($LASTEXITCODE -eq 32) { throw '预检需要 Git Bash 可用的 Node.js (node)' }
+if ($LASTEXITCODE -ne 0) { throw "运行时预检失败（退出码 $LASTEXITCODE）" }
 
 if (-not $NoPull) {
     $isGit = $false
@@ -76,13 +96,6 @@ Assert-KitPath $installer
 Assert-KitPath (Join-Path $Repo 'scripts\check.sh')
 if (-not (Get-Command -Name $installer).Parameters.ContainsKey('ExpectedVersion')) {
     throw "目标仓库缺少支持指定来源和回退的安装脚本：$installer"
-}
-# Windows 上 PATH 中的 bash 可能是 WSL 启动器，优先使用 Git for Windows 自带的 bash。
-$bash = 'bash'
-$git = Get-Command git.exe -ErrorAction SilentlyContinue
-if ($git) {
-    $gitBash = Join-Path (Split-Path (Split-Path $git.Source)) 'bin\bash.exe'
-    if ([IO.File]::Exists($gitBash)) { $bash = $gitBash }
 }
 Push-Location -LiteralPath $Repo
 try {

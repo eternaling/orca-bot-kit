@@ -1,0 +1,35 @@
+{
+  "run-create": [
+    "{Run} worker-start --spec creates one when none is bound; use run-create for Task graphs or a new goal."
+  ],
+  "send": [
+    "worker_done is an exact-Dispatch signal and cannot target groups; omit --to to use the Dispatch's Run mailbox. {worker_done} succeeded or --outcome failed. failed means only that the worker could not finish (e.g. no access to the repo); finished work is succeeded even when results are bad (e.g. tests found bugs), with the problems listed in the body."
+  ],
+  "task-update": [
+    "{Task}."
+  ],
+  "worker-abandon": [
+    "{abandon}."
+  ],
+  "worker-list": [
+    "{list}, and to every Run when there is no binding; the receipt reports which in scope.source (flag, bound, or all)."
+  ],
+  "worker-release": [
+    "{release} (succeeded or failed) worker; closes only the exact coordinator-owned agent terminal of that worker."
+  ],
+  "worker-start": [
+    "--item <n> (from a bot's own chat) links the worker to that item and moves your own item to In progress, unless it still asks your owner a question (it stays Needs you); another bot's item keeps its status. {item-on} Link every worker you start for an item, reviewers included.",
+    "{terminal} to start in that terminal's own workspace; current means the coordinator worktree.",
+    "{agent}",
+    "--model supports Claude, Codex, Copilot, Cursor, Antigravity, Grok, and Muse opaque provider model ids; --effort requires --model. OMP also takes its model roles and selectors (such as @worker or provider/model:level), with --effort as its thinking level. Neither can combine with --terminal. OpenCode model selection requires an existing worktree, a verified execution-host CLI, and an available model, with optional --effort (none, minimal, low, medium, high, xhigh, max, default; terminal non-default effort requires OpenCode 2.x). {model} and maps --effort to its --thinking level ({effort}). DeepSeek Harness (dsh) takes a provider/model or bare model id and optional --effort in Chat mode. Other agents, including zcode, launch with the model from their own config.",
+    "Creation flags (--name, --repo, --base-branch, --display-name, --comment, --setup) {创建类参数被拒}. Use exact --repo on the selected server; project/host convenience routing remains on worktree create.",
+    "{承载形态（不能写没有终端）}. {worker-read}, and orca terminal verbs do not accept every worker handle. Nothing above needs you to know which kind you have — the orchestration verbs cover all of them.",
+    "{远程可用三选} (new-child and new-top-level need a remote --repo); new-child nests the server worktree under your workspace, or starts it top-level with a warning when that server is too old to nest across machines. {远程禁用}",
+    "{重试要配原} ({改}). Without --worktree or --terminal, {同机复用工作区、远程重述、跨机指定} (without --terminal, --agent defaults from the retried Dispatch, and --model/--effort carry over as a unit when neither is passed and supported on the retry target).",
+    "orca orchestration worker-start (--task <task_id> | --spec <text> | --spec-file <path|->) [--keep-open] [--on <saved-environment>] [--worktree <{worktree}>] (--agent <agent> | --terminal <handle>) [--task-title <text>] [--deps <json_array>] [--parent <task_id>] [--model <id>] [--effort <level>] [--name <name>] [--repo <selector>] [--base-branch <ref>] [--display-name <text>] [--comment <text>] [--setup <run|skip|inherit>] [--retry-of <dispatch_id>] [--timeout-ms <n>] [--run <run_id>] [--from <handle>] [--retry-request <id>] [--item <n>] [--for <message_id>] [--json] [--full]"
+  ],
+  "supplement": {
+    "model": "Retrying a remote-owned Dispatch here keeps only --agent, not --model or --effort, because this Orca stores no start options for server-owned workers.",
+    "worker-read": "The call exits 0 for ready, and in the concise view for a start whose turn was not yet observed (--full exits 1 for anything but ready). Failed or outcome_unknown exits 1 and JSON includes stage/failedStage, setup, effects, residualResources, and recovery commands when needed."
+  }
+}

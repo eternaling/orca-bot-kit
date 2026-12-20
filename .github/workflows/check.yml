@@ -9,6 +9,9 @@ name: checks
 # windows-latest 跑 check.sh 需要 bash（GitHub 的 Windows runner 自带 git-bash）；
 # 同时保留 ubuntu 一份，避免只有一处环境能过却没人知道。
 
+env:
+  PYTHONIOENCODING: utf-8
+
 on:
   push:
     branches: [master]
@@ -20,18 +23,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: check.sh（6 项：HTML 结构 / 数量自洽 / 版本 / 生成物 / 判分标准 / 用例数）
+      - name: check.sh（仓库自洽）
         run: bash scripts/check.sh
-      - name: test-check.sh（检查器的自测：14 个可守样本必须全部被抓到）
+      - name: test-check.sh（检查器的变异与正例）
         run: bash scripts/test-check.sh
+      - name: 离线版本适配与维护变异
+        run: python -B -X utf8 scripts/test-maintenance.py
+      - name: 离线回执决策
+        run: python -B -X utf8 scripts/test-receipts.py
+      - name: 离线场景读取
+        run: python -B -X utf8 scripts/test-reading.py
+      - name: 脱敏案例与行为评分对照
+        run: python -B -X utf8 scripts/test-practice.py
 
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -41,3 +58,17 @@ jobs:
       - name: test-check.sh
         shell: bash
         run: bash scripts/test-check.sh
+      - name: 离线版本适配与维护变异
+        run: python -B -X utf8 scripts/test-maintenance.py
+      - name: 离线回执决策
+        run: python -B -X utf8 scripts/test-receipts.py
+      - name: 离线场景读取
+        run: python -B -X utf8 scripts/test-reading.py
+      - name: 脱敏案例与行为评分对照
+        run: python -B -X utf8 scripts/test-practice.py
+      - name: 隔离安装与回退（Windows PowerShell 5.1）
+        shell: powershell
+        run: .\scripts\test-install.ps1
+      - name: 隔离安装与回退（PowerShell 7）
+        shell: pwsh
+        run: .\scripts\test-install.ps1

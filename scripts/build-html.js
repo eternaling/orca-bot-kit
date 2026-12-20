@@ -28,6 +28,9 @@ const VER = path.join(ROOT, 'VERSION');
 const mdRaw = fs.readFileSync(MD, 'utf8');
 const md = mdRaw.replace(/\r\n/g, '\n');
 const version = fs.readFileSync(VER, 'utf8').trim();
+const review = fs.readFileSync(path.join(ROOT, 'docs', 'README.md'), 'utf8')
+  .match(/判据核对基准\*\*：Orca \*\*(\d+\.\d+\.\d+)\*\*/)[1];
+const baseline = fs.readFileSync(path.join(ROOT, 'orca-baseline.txt'), 'utf8').trim();
 const fingerprint = crypto.createHash('sha256').update(md, 'utf8').digest('hex').slice(0, 8);
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -242,7 +245,8 @@ const html = `<!doctype html>
 <div class="card">
 <header class="bar">
   <span class="badge">v${esc(version)}</span><span class="badge">md 指纹 ${esc(fingerprint)}</span>
-  <span class="badge">判据核对基准 Orca 1.4.282</span>
+  <span class="badge">判据核对基准 Orca ${esc(review)}</span>
+  <span class="badge">CLI 对账 Orca ${esc(baseline)}（21 条）</span>
   <div class="gen"><b>本文件由 <code>node scripts/build-html.js</code> 生成，不要手改。</b>
   内容与 <code>docs/orca-map.md</code> 同步（指纹不一致时 <code>check.sh</code> 会失败）。
   想看结构关系示意图，见 <code>orca-panorama.html</code> / <code>orca-workflow.html</code>（手工绘制，可能落后于 md）。</div>

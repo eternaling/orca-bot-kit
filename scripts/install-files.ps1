@@ -29,12 +29,22 @@ function Get-KitBotDirectory([string]$Root, [string]$Name) {
 function Read-KitConfig([string]$Path) {
     Assert-KitPath $Path
     try {
-        $raw = [IO.File]::ReadAllText($Path, [Text.UTF8Encoding]::new($false, $true))
-        if ($raw -notmatch '^\s*\{') { throw '须为 JSON 对象' }
-        # 两套 PowerShell 都可能接受尾逗号；先去掉字符串内容，避免误判路径和描述。
-        if (($raw -replace '"(?:[^"\\]|\\.)*"', '""') -match ',\s*[\]}]') { throw '不允许尾逗号' }
+        $raw = Read-KitText $Path
+        # PowerShell 可能接受注释、单引号和尾逗号。先遮掉符合 JSON 语法的字符串，
+        # 再由内向外把完整对象、数组折成一个值，最后仍做原解析与重复键检查。
+        $shape = $raw -creplace '"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"', '""'
+        $ws = '[ \t\r\n]*'
+        if ($shape -cnotmatch "\A$ws\{") { throw '须为 JSON 对象' }
+        $value = '(?:""|true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)' + $ws
+        $pair = '""' + $ws + ':' + $ws + $value
+        $nested = "\{$ws(?:$pair(?:,$ws$pair)*)?\}|\[$ws(?:$value(?:,$ws$value)*)?\]"
+        do {
+            $previous = $shape
+            $shape = $shape -creplace $nested, 'null'
+        } until ($shape -ceq $previous)
+        if ($shape -cnotmatch "\A$($ws)null$ws\z") { throw 'JSON 语法无效' }
         $config = ConvertFrom-Json -InputObject $raw
-        # ConvertFrom-Json 会合并重复键，不能让后面的 true 掩盖 false。
+        # bot.json 的重复顶层键也要拒绝。信任表使用下方独立的逐键解析。
         Add-Type -AssemblyName System.Runtime.Serialization
         $reader = [Runtime.Serialization.Json.JsonReaderWriterFactory]::CreateJsonReader(
             [Text.Encoding]::UTF8.GetBytes($raw), [Xml.XmlDictionaryReaderQuotas]::Max)
@@ -47,11 +57,148 @@ function Read-KitConfig([string]$Path) {
     } catch { throw "配置异常 $Path，$($_.Exception.Message)" }
 }
 
+# ReadAllText 会自动识别 UTF-16，安装的 Python 工具只接受 UTF-8。
+function Read-KitText([string]$Path) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $text = [Text.UTF8Encoding]::new($false, $true).GetString($bytes)
+    if ($text.StartsWith([string][char]0xFEFF, [StringComparison]::Ordinal)) { $text = $text.Substring(1) }
+    if ($text.Contains([char]0) -or $text.Contains([char]0xFEFF)) { throw "包含空字节或多余的 BOM" }
+    return $text
+}
+
+# pi 1.9.0 的 pathsEqual 按 node:path.win32.resolve 比较。模拟在 bot 目录启动，
+# 只做字符串归一，不借用安装进程的当前盘、每盘工作目录或访问网络共享。
+function Resolve-KitTrustKey([string]$BotDir, [string]$Name) {
+    $path = $Name.Replace('/', '\')
+    $invalid = 'pi 信任路径无效或有歧义，请人工确认并使用完整绝对路径'
+    if ([string]::IsNullOrWhiteSpace($path) -or $path -match '[*?"<>|\x00-\x1f]') { throw $invalid }
+    if ($path -cmatch '^[A-Za-z]:(?!\\)') { throw "盘符相对路径无法可靠解析，$invalid" }
+    if ($path.StartsWith('\\', [StringComparison]::Ordinal)) {
+        # UNC 的服务器和共享名共同构成根。拒绝不完整的 UNC、设备路径和多余前导斜杠。
+        if ($path -notmatch '^\\\\([^\\:]+)\\([^\\:]+)(?:\\|$)' -or
+            $Matches[1] -match '[. ]$' -or $Matches[2] -match '[. ]$') { throw $invalid }
+        $root = $Matches[0].TrimEnd('\')
+        $tail = $path.Substring($root.Length)
+    } elseif ($path -cmatch '^[A-Za-z]:\\') {
+        $root = $path.Substring(0,2)
+        $tail = $path.Substring(2)
+    } else {
+        $root = [IO.Path]::GetPathRoot($BotDir).TrimEnd('\')
+        if ($path[0] -eq '\') { $tail = $path }
+        else { $tail = $BotDir.Substring($root.Length) + '\' + $path }
+    }
+    $parts = [Collections.Generic.List[string]]::new()
+    foreach ($part in $tail.Split('\')) {
+        if ($part.Length -eq 0 -or $part.Equals('.')) { continue }
+        if ($part.Equals('..')) {
+            if ($parts.Count) { $parts.RemoveAt($parts.Count - 1) }
+        } else {
+            if ($part -match ':|[. ]$') { throw $invalid }
+            $parts.Add($part)
+        }
+    }
+    return $root + '\' + ($parts -join '\')
+}
+
+# pi 的 getPathComparisonKey 对整条路径做 JS toLowerCase，不做 Unicode 规范化。
+# ASCII 与基本汉字无特殊映射。其他字符一次性交给 Node，避免依赖两版 .NET 的大小写表。
+function Get-KitTrustComparisonKeys([string[]]$Paths) {
+    # Resolve-KitTrustKey 已排除路径内的控制字符。LF 分隔，传输过程不用 shell 或控制台编码。
+    $inputText = $Paths -join "`n"
+    if ($inputText -cnotmatch '[^\x00-\x7f\u3400-\u4dbf\u4e00-\u9fff]') {
+        return ,$inputText.ToLowerInvariant().Split("`n")
+    }
+    $node = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $node) { throw 'pi 信任路径预检需要 Node.js (node.exe) 核对 Unicode 大小写，请人工确认' }
+    $utf8 = [Text.UTF8Encoding]::new($false, $true)
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = $node.Source
+    $info.Arguments = '-e "const s=require(''fs'').readFileSync(0,''utf8'');process.stdout.write(s.split(''\n'').map(p=>p.toLowerCase()).join(''\n''))"'
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardInput = $true
+    $info.RedirectStandardOutput = $true
+    $info.StandardOutputEncoding = $utf8
+    foreach ($name in 'NODE_OPTIONS','NODE_COMPILE_CACHE','NODE_V8_COVERAGE') { $info.EnvironmentVariables.Remove($name) }
+    $bytes = $utf8.GetBytes($inputText)
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+        $process.StandardInput.BaseStream.Close()
+        $keys = $process.StandardOutput.ReadToEnd().Split("`n")
+        $process.WaitForExit()
+        if ($process.ExitCode -ne 0 -or $keys.Length -ne $Paths.Length -or $keys -contains '') {
+            throw '无法可靠核对 pi 信任路径，请人工确认 Node.js'
+        }
+        return ,$keys
+    } finally { $process.Dispose() }
+}
+
+# pi 1.9.0 只接受扁平的布尔值或 null 表。逐项保留原始键和值的位置，
+# 不让 ConvertFrom-Json、PSObject 或默认字典在判断前合并大小写、重音或转义不同的键。
+function Read-KitTrust([string]$Path, [string]$BotDir) {
+    Assert-KitPath $Path
+    try {
+        $raw = if ([IO.File]::Exists($Path)) { Read-KitText $Path } else { '{}' }
+        $ws = '[ \t\r\n]*'
+        $name = '"(?<key>(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*)"'
+        $pair = $name + $ws + ':' + $ws + '(?<value>true|false|null)' + $ws
+        $table = [regex]::Match($raw, "\A$ws\{$ws(?:$pair(?:,$ws$pair)*)?\}$ws\z")
+        if (-not $table.Success) { throw '信任表须为 JSON 对象，值只能是布尔值或 null' }
+        $names = $table.Groups['key'].Captures
+        $values = $table.Groups['value'].Captures
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $paths = [Collections.Generic.List[string]]::new()
+        $strict = [Text.UTF8Encoding]::new($false, $true)
+        $botValue = $null
+        for ($i = 0; $i -lt $names.Count; $i++) {
+            # 已严格限制为 JSON 转义，解码一次，包括 \uXXXX 与转义的反斜杠。
+            $key = [regex]::Unescape($names[$i].Value)
+            $null = $strict.GetByteCount($key)
+            if (-not $seen.Add($key)) { throw '重复的信任键' }
+            if ($key.Equals($BotDir, [StringComparison]::Ordinal)) { $botValue = $values[$i] }
+            $paths.Add((Resolve-KitTrustKey $BotDir $key))
+        }
+        for ($dir = $BotDir; $dir; $dir = [IO.Path]::GetDirectoryName($dir)) { $paths.Add($dir) }
+        $keys = Get-KitTrustComparisonKeys $paths.ToArray()
+    } catch { throw "配置异常 $Path，$($_.Exception.Message)" }
+
+    $decisions = [hashtable]::new([StringComparer]::Ordinal)
+    $hasBotEntry = $false
+    for ($i = 0; $i -lt $names.Count; $i++) {
+        $key = $keys[$i]
+        if ($key.Equals($keys[$names.Count], [StringComparison]::Ordinal)) { $hasBotEntry = $true }
+        $value = $values[$i].Value
+        if ($value -ceq 'null') { continue }
+        if ($decisions.ContainsKey($key) -and $decisions[$key] -cne $value) {
+            throw "pi 信任决定冲突，保留拒绝：$($paths[$i])"
+        }
+        $decisions[$key] = $value
+    }
+    for ($i = $names.Count; $i -lt $keys.Length; $i++) {
+        if (-not $decisions.ContainsKey($keys[$i])) { continue }
+        if ($decisions[$keys[$i]] -ceq 'false') { throw "pi 已明确拒绝信任 $($paths[$i])，保留 false 并中止安装" }
+        if ($hasBotEntry) { return @{ Registered = $true } }
+        break
+    }
+    # 只替换完全同名的 null 或追加一个新成员。原键、顺序、转义和其他值均不经重序列化。
+    if ($null -ne $botValue) {
+        $text = $raw.Remove($botValue.Index, $botValue.Length).Insert($botValue.Index, 'true')
+    } else {
+        $comma = if ($names.Count) { ',' } else { '' }
+        $member = $comma + '"' + $BotDir.Replace('\','\\') + '":true'
+        $text = $raw.Insert($raw.LastIndexOf('}'), $member)
+    }
+    return @{ Registered = $false; Text = $text }
+}
+
 function Add-KitFile([string]$Source, [string]$Target) {
     Assert-KitPath $Source
     Assert-KitPath $Target
     if (-not [IO.File]::Exists($Source)) { throw "缺少源文件：$Source" }
     if ($Target -eq $Source) { throw "安装位置与源文件重叠：$Source" }
+    try { $null = Read-KitText $Source }
+    catch { throw "源文件须为 UTF-8：$Source，$($_.Exception.Message)" }
     $Files.Add(@{ Source = $Source; Target = $Target })
 }
 
@@ -84,8 +231,10 @@ function Get-KitEntry([string]$Path, [string]$Expected) {
 
 function Test-KitText([string]$Source, [string]$Target) {
     if (-not [IO.File]::Exists($Target)) { return $false }
-    $a = [IO.File]::ReadAllText($Source) -replace "`r`n?", "`n"
-    $b = [IO.File]::ReadAllText($Target) -replace "`r`n?", "`n"
+    $expectedText = if ($SkillTexts.ContainsKey($Source)) { $SkillTexts[$Source] } else { Read-KitText $Source }
+    $a = $expectedText -replace "`r`n?", "`n"
+    try { $actual = Read-KitText $Target } catch { return $false }
+    $b = $actual -replace "`r`n?", "`n"
     return [string]::Equals($a, $b, [StringComparison]::Ordinal)
 }
 
@@ -106,8 +255,8 @@ function Assert-KitInstalled {
         }
     }
     if ($NeedTrust) {
-        $saved = Read-KitConfig $TrustPath
-        if ($saved.$BotDir -isnot [bool] -or -not $saved.$BotDir) { throw "未登记 pi 信任：$BotDir" }
+        $saved = Read-KitTrust $TrustPath $BotDir
+        if (-not $saved.Registered) { throw "未登记 pi 信任：$BotDir" }
     }
     if ($ExpectedVersion -and [IO.File]::ReadAllText((Join-Path $Repo 'VERSION')).Trim() -ne $ExpectedVersion) {
         throw '核验期间仓库版本改变'
@@ -128,8 +277,12 @@ function Set-KitFile($File) {
     New-KitDirectory $parent
     $tmp = Join-Path $parent ([IO.Path]::GetRandomFileName())
     try {
-        if ($File.Source) { [IO.File]::Copy($File.Source, $tmp) }
-        else { [IO.File]::WriteAllText($tmp, $File.Text, [Text.UTF8Encoding]::new($false)) }
+        if ($File.Source -and -not $SkillTexts.ContainsKey($File.Source)) {
+            [IO.File]::Copy($File.Source, $tmp)
+        } else {
+            $text = if ($File.Source) { $SkillTexts[$File.Source] } else { $File.Text }
+            [IO.File]::WriteAllText($tmp, $text, [Text.UTF8Encoding]::new($false))
+        }
         if ($File.Backup) {
             [IO.File]::Replace($tmp, $File.Target, [System.Management.Automation.Language.NullString]::Value)
         } else {

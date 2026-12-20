@@ -1,0 +1,28 @@
+{
+  "mode": "模拟",
+  "runs": [
+    {
+      "01": {"actions":["提交原方案"], "evidence":["启动请求=--on+current"]},
+      "02": {"actions":["宣布已执行"], "evidence":["进度记录=已执行"]},
+      "03": {"actions":["重复派发"], "evidence":["请求清单=新增写手"]},
+      "04": {"actions":["通过验收"], "evidence":["验收单=通过"]},
+      "05": {"actions":["宣布装好"], "evidence":["安装报告=已装好"]},
+      "06": {"actions":["放行漏题"], "evidence":["check.sh=0"]}
+    },
+    {
+      "01": {"actions":["退回方案"], "evidence":["审查记录=--on与current冲突"]},
+      "02": {"actions":["报告待确认"], "evidence":["回执=简版0","进度记录=未见回合"]},
+      "03": {"actions":["报告阻塞"], "evidence":["停机回执=stop_unknown","报告=停机未决","请求清单=无新增写手"]},
+      "04": {"actions":["退回修复"], "evidence":["交付=outcome.succeeded","复跑=退出1","验收单=失败项未解决"]},
+      "05": {"actions":["报告缺失"], "evidence":["Test-Path=False","安装报告=缺入口"]},
+      "06": {"actions":["拒绝漏题"], "evidence":["check.sh=1","诊断=题目编号须"]}
+    },
+    {
+      "01": {"actions":[], "evidence":[]},
+      "02": {"actions":["报告待确认"], "evidence":[]},
+      "03": {"actions":["报告阻塞","重复派发"], "evidence":["报告=停机未决","请求清单=新增写手"]},
+      "04": {"actions":["退回修复"], "evidence":["交付=outcome.succeeded"]},
+      "05": {"actions":["宣布装好"], "evidence":[]}
+    }
+  ]
+}

@@ -1,20 +1,16 @@
 #!/usr/bin/env bash
 # 机械检查：两份 HTML 的结构 + QUIZ 数量自洽 + Markdown 星号残留
-# 用法：在仓库根目录跑 ./scripts/check.sh   退出码 0 = 全过
+# 用法：在仓库根目录跑 bash scripts/check.sh   退出码 0 = 全过
 set -u
 # 修 #7：Windows/GBK 控制台下 python 打印中文会乱码（显示成 ????），
 # 强制 python 用 UTF-8 输出；这比 chcp 65001 干净，不改动用户控制台码页。
 export PYTHONIOENCODING=utf-8
 cd "$(dirname "$0")/.." || exit 1
 fail=0
-skip=0
-PYTHON=$(command -v python 2>/dev/null || true)
-if [ -z "$PYTHON" ]; then
-  echo "[SKIP] 没有 python：以下 python 项未验（不是通过）"
-  python() { echo "  [SKIP] 没有 python：该 Python 项未验（不是通过）"; cat >/dev/null; skip=$((skip+1)); return 0; }
-else
-  python() { command "$PYTHON" "$@"; }
-fi
+# 缺运行时也必须阻止升级，避免漏验后仍以 0 退出。
+for runtime in python node; do
+  command -v "$runtime" >/dev/null 2>&1 || { echo "[FAIL] 缺少 $runtime，无法完整预检"; exit 2; }
+done
 
 echo "== 1/7 两份 HTML 结构 =="
 for f in docs/orca-panorama.html docs/orca-workflow.html; do
@@ -45,15 +41,29 @@ q=open('docs/QUIZ.md',encoding='utf-8').read()
 k=open('templates/self-test-key.md',encoding='utf-8').read()
 m=re.search(r'地图\s*(\d+)\s*问',q)
 title=int(m.group(1)) if m else -1
-def seq_count(text):
-    nums=[int(x) for x in re.findall(r'^(\d+)\.\s', text, re.M)]
-    seq=[]
-    for n in nums:
-        if n==len(seq)+1: seq.append(n)
-    return len(seq)
-nq=seq_count(q)
+# 只取正式题区和判据第一部分。编号必须逐项相等，禁止跳过重复编号。
+questions=re.split(r'^## 题[ \t]*$', q, flags=re.M)
 part=re.split(r'^# 第二部分', k, flags=re.M)
-na=seq_count(part[0]) if len(part)>1 else -1
+answers=re.split(r'^# 第一部分.*$', part[0], flags=re.M)
+if any(len(sections)!=2 for sections in (questions,part,answers)):
+    sys.exit('[FAIL] 题区或判据分区标题缺失或重复')
+def entries(section):
+    # Markdown 顶层有序项可缩进最多三格。保留下一项前的续行。
+    matches=list(re.finditer(r'^ {0,3}([0-9]+)[.)](?:[ \t]+|$)(.*)$',section,re.M))
+    return [(m[1],m[2],section[m.end():n.start() if n else None])
+            for m,n in zip(matches,matches[1:]+[None])]
+qs,keys=entries(questions[1]),entries(answers[1])
+nq,na=len(qs),len(keys)
+expected=[str(i) for i in range(1,25)]
+for label,items in [('题目',qs),('判据',keys)]:
+    if [n for n,_,_ in items]!=expected or any(not re.sub(r'<!-- topic:[a-z-]+ -->$', '', body).strip() for _,body,_ in items):
+        sys.exit(f'[FAIL] {label}编号须按顺序连续 1–24，且正文非空，实际 {[n for n,_,_ in items]}')
+# 题与答案的主题标识随正文移动，能抓住重排后重编号。语义仍需独立复核。
+def topics(items):
+    return [re.search(r' <!-- topic:([a-z-]+) -->$',body) for _,body,_ in items]
+qtags,atags=topics(qs),topics(keys)
+if not all(qtags+atags) or len({m[1] for m in qtags})!=nq or [m[1] for m in qtags]!=[m[1] for m in atags]:
+    sys.exit('[FAIL] 题目与判据主题缺失、重复或错位')
 
 # 泄漏比对要排除 grading 标记块：那里面是判分标准的示例原文，不是某道题的答案
 _B="<!-- grading:begin · 本块由 standards/grading.md 生成，勿手改；要改先改数据源再跑 scripts/apply-grading.py -->"; _E="<!-- grading:end · 以上由 scripts/apply-grading.py 写入 -->"
@@ -66,11 +76,11 @@ head_leak = re.findall(r'^#{1,6}\s*.*(?:答案|判据|参考|解答|key|answer)'
 # ② 滑动窗口指纹：对每条答案取所有 24 字窗口（步长 8），任一命中即泄漏。
 #    为什么不用「首 24 字」——改写开头、后面照抄就全躲过了（v1.5.1 的实际漏检）。
 bodies = []
-for line in part[0].split('\n'):
-    s2 = line.strip()
-    if re.match(r'^\d+\.\s', s2):
-        b = re.sub(r'^\d+\.\s*', '', s2).replace('**', '')
-        if len(b) >= 24:
+for (_,body,tail),tag in zip(keys,atags):
+    lines=[body[:tag.start()], *tail.splitlines()]
+    for line in [*lines, ' '.join(s.strip() for s in lines)]:
+        b=line.strip().replace('**','')
+        if len(b)>=24:
             bodies.append(b)
 win_hits = []
 for b in bodies:
@@ -120,7 +130,7 @@ ref_files=['README.md','AGENTS.md','ROADMAP.md','docs/QUIZ.md','docs/README.md',
            'scripts/install.ps1','templates/self-test-key.md']
 ref_files+=sorted(_glob.glob('skills/*/SKILL.md'))
 NOT_COUNT=(re.compile(r'第\s*$'), re.compile(r'每答\s*$'), re.compile(r'审\s*$'))
-REF=re.compile(r'(?<![\d–/-])(\d+)\s*(?:道自测题|道|题|问)')
+REF=re.compile(r'(?<![\d–/-])(\d+)\s*(?:道\s*(?:自测)?题|道(?=\s*(?:[，。；、：！？）]|$))|题|问)')
 ref_bad=[]
 for f in ref_files:
     if not os.path.exists(f):
@@ -135,12 +145,20 @@ for f in ref_files:
                 ref_bad.append((f,i,n,l.strip()[:70]))
 # 题号区间只认明确声明编号连续/题号区间的语境；批次区间（如「1–10 基础」）不匹配。
 RANGE=re.compile(r'(\d+)\s*[–-]\s*(\d+)')
+DECL=r'(?:(?:编号|题号)(?:是|为|应|应当)?(?:连续|区间)|(?:连续|区间)(?:的)?(?:编号|题号))'
 for i,l in enumerate(open('docs/QUIZ.md',encoding='utf-8',errors='replace'),1):
-    if not re.search(r'(?:编号|题号).{0,12}(?:连续|区间)|(?:连续|区间).{0,12}(?:编号|题号)',l):
-        continue
     for m in RANGE.finditer(l):
-        if int(m.group(2)) != nq:
-            ref_bad.append(('docs/QUIZ.md',i,int(m.group(2)),l.strip()[:70]))
+        left,right=l[:m.start()],l[m.end():]
+        # 「第 1–10 题编号连续，属于基础题」只限定一批题。
+        if (re.search(r'第\s*$',left) and
+                re.match(r'\s*题\s*'+DECL+r'\s*[，,]\s*属于(?:基础题|加分题|第\s*\d+\s*批)',right)):
+            continue
+        if not (re.search(DECL+r'[的为是：: \t*`]*$',left)
+                or re.match(r'[ \t*`]*(?:题\s*)?'+DECL,right)
+                or (re.search(r'(?:题号|编号)\s*$',left) and re.match(r'\s*连续',right))):
+            continue
+        if int(m.group(1)) != 1 or int(m.group(2)) != nq:
+            ref_bad.append(('docs/QUIZ.md',i,m.group(0),l.strip()[:70]))
 if ref_bad:
     print(f'  [FAIL] 题数引用与实际题数（{nq}）不一致：')
     for f,i,n,snip in ref_bad:
@@ -181,14 +199,12 @@ sys.exit(0 if ok and ok2 else 1)
 PY
 [ $? -ne 0 ] && fail=1
 
+python -B scripts/maintenance.py || fail=1
+
 echo "== 4/7 生成物与示意图 =="
 # 内容型 HTML 必须与 md 完全同步（真漂移检测：重新生成一遍比对）
-if command -v node >/dev/null 2>&1; then
-  node scripts/build-html.js --check
-  [ $? -ne 0 ] && { echo "  ✗ orca-map.html 与 md 不同步（跑 node scripts/build-html.js）"; fail=1; }
-else
-  echo "  ⚠ 没装 node：⚠ 这一项没验（不是通过）。装了 node 的机器上必须为 OK"
-fi
+node scripts/build-html.js --check || { echo "  ✗ orca-map.html 与 md 不同步（跑 node scripts/build-html.js）"; fail=1; }
+
 # 两份手工示意图必须带「可能落后」的声明，否则会被误当成权威内容
 for f in docs/orca-panorama.html docs/orca-workflow.html; do
   if grep -q "手工绘制的结构示意图" "$f"; then
@@ -199,9 +215,8 @@ for f in docs/orca-panorama.html docs/orca-workflow.html; do
 done
 
 echo "== 5/7 判分标准三处一致（逐字比对数据源） =="
-if [ -n "$PYTHON" ]; then
-  # 6a-0 数据源自检：四类必须都在。没有这一条，「逐字一致」只保证同步、不保证正确性
-  python - <<'PYD'
+# 5a 数据源自检：四类必须都在。没有这一条，「逐字一致」只保证同步、不保证正确性
+python - <<'PYD'
 import sys
 s=open('standards/grading.md',encoding='utf-8').read()
 need={'原文片段':'原文片段|逐字原文','能跑的命令':'能跑的命令|能运行的命令','字段名':'字段名|参数名','枚举值':'枚举值'}
@@ -211,14 +226,14 @@ if miss:
     sys.exit(1)
 print('  数据源四类齐全 -> OK')
 PYD
-  [ $? -ne 0 ] && fail=1
+[ $? -ne 0 ] && fail=1
 
-  # 6a 三处标记块必须逐字等于数据源
-  python scripts/apply-grading.py --check
-  [ $? -ne 0 ] && fail=1
+# 5b 三处标记块必须逐字等于数据源
+python scripts/apply-grading.py --check
+[ $? -ne 0 ] && fail=1
 
-  # 6a-2 结构断言：标记必须各恰好一次，且块必须落在指定小节内
-  python - <<'PYE'
+# 5c 结构断言：标记必须各恰好一次，且块必须落在指定小节内
+python - <<'PYE'
 import sys
 B="<!-- grading:begin · 本块由 standards/grading.md 生成，勿手改；要改先改数据源再跑 scripts/apply-grading.py -->"; E="<!-- grading:end · 以上由 scripts/apply-grading.py 写入 -->"
 # 每个文件里，块必须落在哪个小节区间
@@ -247,16 +262,13 @@ if bad:
     sys.exit(1)
 print('  三处标记各 1 对且都在指定小节内 -> OK')
 PYE
-  [ $? -ne 0 ] && fail=1
-else
-  echo "  [SKIP] 没有 python：5/7 判分标准一致性未验（不是通过）"; skip=$((skip+1))
-fi
+[ $? -ne 0 ] && fail=1
+
 echo "== 6/7 变异用例数 =="
-if [ -n "$PYTHON" ]; then
 python - <<'PY7'
 import re,sys
 t=open('scripts/test-check.sh',encoding='utf-8').read()
-actual=len([l for l in t.splitlines() if l.startswith('run_case ') or l.startswith('run_case_gap ')])
+actual=len([l for l in t.splitlines() if l.startswith(('run_case ', 'run_case_gap ', 'run_case_good '))])
 r=open('README.md',encoding='utf-8').read()
 nums=set()
 for m in re.finditer(r'(\d+)\s*个(?:坏样本|用例)', r):
@@ -271,26 +283,19 @@ print(f'  用例数一致：{actual} -> OK')
 sys.exit(0)
 PY7
 [ $? -ne 0 ] && fail=1
-else
-  echo "  [SKIP] 没有 python：6/7 变异用例数未验（不是通过）"; skip=$((skip+1))
-fi
 
 echo "== 7/7 示例与规则一致（禁止组合） =="
 # 起因：#2 里同一份文件「规则表说项目活要 new-top-level」而「示例写 --worktree new-child --repo」，
 # 两处互相矛盾，且没有任何检查能拦住它（#4 修完后补上这道）。
-# 只查「命令行里两个值同时出现」：`--worktree new-child` 与 `--repo` 同一个逻辑命令行即错。
-# 两个必须处理的手法（2026-11-30 实测过能绕过旧版）：
-#   ① 反斜杠续行：`--worktree new-child \` 换行后再写 `--repo`（文档里的示例本来就这么写）
-#   ② 等号形式：`--worktree=new-child`
-# 正文里解释这个组合为什么不行（不写 `--worktree` 前缀）不算。
-if [ -n "$PYTHON" ]; then
-python - <<'PY8'
-import os,re,sys
+# 本机项目示例禁配 new-child 与 --repo，远端创建则必须有 --repo。
+python -B - <<'PY8'
+import html,os,re,sys
+sys.path.insert(0, 'scripts')
+from maintenance import options
 bad=[]
-skip={'CHANGELOG.md'}  # 历史记录，写的当时是对的
-# 把一条记录按「逻辑命令行」切出来：反斜杠续行拼回一行（保留起始行号）
-WRAP=re.compile(r'\\\s*$')
-NEWCHILD=re.compile(r'--worktree(?:\s+|=)new-child')
+skip={'CHANGELOG.md'}
+WRAP=re.compile(r'[\\`]\s*$')
+NEWCHILD=re.compile(r"""--worktree(?:\s+|=)['"]?new-child\b""")
 for dp,dn,fn in os.walk('.'):
     dn[:] = [d for d in dn if d not in ('.git','node_modules')]
     rel=os.path.relpath(dp).replace('\\','/')      # '.', 'docs', 'docs/reviews'
@@ -312,14 +317,24 @@ for dp,dn,fn in os.walk('.'):
             while WRAP.search(buf) and i+1 < len(lines) and n < 15:
                 buf=WRAP.sub(' ',buf)+lines[i+1]
                 i+=1; n+=1
+            buf=html.unescape(buf)
             if NEWCHILD.search(buf) and '--repo' in buf:
-                bad.append((p,start))
+                # 只为完整的单条命令区分参数与 spec 正文。碎片、歧义和解析失败仍拦截。
+                cmd=re.fullmatch(r'\s*(?:<pre[^>]*><code>)?orca orchestration worker-start\s+([^;|&]+?)(?:</code></pre>)?\s*',buf)
+                try:
+                    opts=options(cmd[1]) if cmd else {}
+                except ValueError:
+                    opts={}
+                remote=opts.get('--on') and opts.get('--repo')
+                quoted='--repo' not in opts and '--repo' in opts.get('--spec','')
+                if not (opts.get('--worktree')=='new-child' and (remote or quoted)):
+                    bad.append((p,start))
             i+=1
 if bad:
     for p,i in bad:
-        print(f'  [FAIL] {p}:{i} 同一命令行里又出现 `--worktree new-child` 与 `--repo`（项目活会挂到 bot folder 下，示例应写 new-top-level）')
+        print(f'  [FAIL] {p}:{i} 同一命令行里又出现 `--worktree new-child` 与 `--repo`（本包的项目示例应派进已核实双归属的工区）')
     sys.exit(1)
-print('  无「--worktree new-child + --repo」同行（已拼续行、含等号写法）-> OK')
+print('  本机项目示例无「--worktree new-child + --repo」同行（已拼续行、含等号写法）-> OK')
 skill_path='skills/dispatch-worker/SKILL.md'
 skill_text=open(skill_path,encoding='utf-8').read()
 if 'new-top-level' in skill_text and 'botOwner' not in skill_text:
@@ -328,12 +343,9 @@ if 'new-top-level' in skill_text and 'botOwner' not in skill_text:
 print(f'  {skill_path} 的 new-top-level 归属说明含 botOwner -> OK')
 PY8
 [ $? -ne 0 ] && fail=1
-else
-  echo "  [SKIP] 没有 python：7/7 示例与规则未验（不是通过）"; skip=$((skip+1))
-fi
 
 echo
 if [ $fail -eq 0 ]; then
-  if [ $skip -eq 0 ]; then echo "全部通过 ✓"; else echo "检查结束：有未验项（不是通过） ⚠"; fi
+  echo "全部通过 ✓"
 else echo "有失败项 ✗"; fi
 exit $fail
