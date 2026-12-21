@@ -1,6 +1,10 @@
 # docs/ — 定版地图
 
-这个目录是 Orca 结构的**事实所在**。仓库根目录的 `README.md` 是这个包的使用说明，本文件是这份地图自己的清单。
+查 Orca 的结构与行为，以[地图原文](orca-map.md)为准。安装、升级和验证请从[仓库使用说明](../README.md)进入。以下是本树的内容，包含[尚未发布的改动](../CHANGELOG.md)，仅凭包号不能判断旧副本是否齐全。
+
+- **按需查阅**　在可信仓库根目录执行 `python -I -X utf8 docs/read-map.py start`。更多场景见[读取入口](../README.md#按需读取)，依据不足时读同一份完整原文。
+- **安装与更新**　先看[共享目录和 pi 信任范围](../README.md#安装四样一起装)，再查[支持矩阵](../README.md#支持矩阵每个-agent-的技能装到哪)。[更新](../README.md#更新已经装过的-bot)和只读核验都从可信目标包运行。
+- **验证和复核**　分开检查[安装与新会话](../README.md#装好了吗一句话验推荐)、[自主答题](QUIZ.md)和[实操案例](cases/README.md)。独立复核前先保留原答。
 
 | 文件 | 是什么 | 冲突时 |
 | --- | --- | --- |
@@ -18,13 +22,13 @@
 - 包版本：见仓库根目录 `VERSION`
 - 定版日期：2026-11-29
 - **判据核对基准**：Orca **1.4.282**——判据最后一次逐条核过 Orca 的版本（`orca bot list` / `orca repo list` / `orca automations list` / `orca orchestration worker-show` / `agent-context --json` 实测）
-- **当前对账版本**为 `orca-baseline.txt` 中的 `1.4.315`。`scripts/drift.sh` 用它跟 `orca --version` 比，仅覆盖 21 条 CLI 原文、所选上下文与示例选项名。另核对了编排帮助和 CodeBuddy 技能目录，见仓库 README「支持矩阵」。其他实测记录保留各自的版本。
+- **当前对账版本**为 `orca-baseline.txt` 中的 `1.4.316`。`scripts/drift.sh` 用它跟 `orca --version` 比，仅覆盖 21 条 CLI 原文、所选上下文与示例选项名。另比对了编排命令清单和本机 Provider 资源，并用 `--dry-run` 复核 CodeBuddy 技能目录，见[支持矩阵](../README.md#支持矩阵每个-agent-的技能装到哪)。其他实测记录保留各自的版本。
 - 升级或判据变更的经过见仓库根目录 `CHANGELOG.md`
 - **瞬时值不写进文档**（bot 个数、项目数、automation 数、工作区根目录）：一律现查
 
 ## 三类 HTML 怎么管
 
-- **`orca-map.html`（生成，勿手改）**：改完 `orca-map.md` 跑 `node scripts/build-html.js`。
+- **`orca-map.html`（生成，勿手改）**　地图原文、`VERSION`、本页全面核对基准或 `orca-baseline.txt` 改动后，从仓库根目录运行 `node scripts/build-html.js`。
   `check.sh` 会重新生成一遍逐字比对，不同步直接失败。这就是「内容漏抄」的防法。
 - **`orca-panorama.html` / `orca-workflow.html`（手工示意图）**：只有在**结构关系**变了才需要动。
   它们带「可能落后」声明，不承担事实准确性的责任；`check.sh` 会校验该声明存在。
@@ -37,4 +41,4 @@
 
 ## 改之前
 
-读 **`docs/orca-map.md` 的「维护」一节**。同步清单**只存一份**，就在 md 维护段那一句里——这里不拄第二份，也不要各自枚举（历史上就是拄成两份后漂移的）。
+按[地图维护清单](orca-map.md#维护)核对相关文件。标题和顺序影响场景提取，调整时同步 `docs/read-map.py`。生成、回归与发布顺序见[仓库维护说明](../README.md#维护)。
