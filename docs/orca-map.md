@@ -83,6 +83,10 @@ Run → Task → Dispatch → Worker
 - ⚠️ **为什么 `--no-parent` 会被绕过：未核，别断言。** 已知只有一条：CLI 侧 `inferParent = !explicitParentWorktree && !explicitParentWorkspace && !noParent`、`inferredParent: envParentWorkspace`（`out/cli/workspaces/worktree.js`），`--no-parent` 时这条路是空的；而实测仍写了血缘，说明另有写入路径（`worktree-create-params` 里的 `callerTerminalHandle`，来源枚举含 `terminal-context` / `orchestration-context`），**该路径未查证**。所以两个反向判据都不成立：**别用「有没有 `ORCA_*` 变量」判断**（反例：worker shell 有 14 个仍不记），**也别用「cwd 在哪」判断**（三种 cwd 结果一致）。
 - **先查代码和材料**。在实际目标工作区执行 `git rev-parse HEAD`、`git --no-optional-locks status --short`，与请求的 SHA、未提交文件及必要的内容摘要核对，抽读关键材料。新工作区看不到主检出的未提交内容，`new-top-level` 曾从落后的 `origin/<base>` 创建（1.4.282）。只在 spec 声明基线或只提交到本机都无法保证目标端可见。需要本地改动时选有这些改动的已有工作区，或经授权提供对应材料。无权预查远端时仅允许先做只读确认，核对前不写入，不自行推送。
 
+**派前练习 · 同名的预览页**。本机 Run 要让配对机比对两份 HTML，其中一份刚在本机改过，尚未提交。`--on` 只选 worker 服务器，不传文件。把本机路径写进 spec，远端收到的也只是路径。远程不能用 `current`，先选已核实的远端工作区。
+
+在目标机对照上面的 Git 输出，再用实际执行身份抽读两份文件。比如在 Linux 上用 `grep -n '<title>' /srv/site/old.html /srv/site/new.html`，再核对新版才有的表头和对应行。若两端 HEAD 相同，远端却是旧表头，能开始比对吗？先报告差异，改用能读到改动的工作区，或经授权补齐材料后重新抽读。反过来，表头相符但 SHA 不符，也要先查清基线。
+
 ## ④ 跟踪
 
 | 东西 | 是什么 |
@@ -124,6 +128,8 @@ Item 和 Automation 都是**辅助跟踪手段**，不是活着的必经层级�
 
 真实案例：读本机两份 HTML → 选执行方式 → 先确认它读得到 → 派发 → 验收 → 清理。**第一次就是第 3 步没验，白跑三次**（一次自称无权限照写、两次承载被关掉）。
 
+**换个观察角度**。比对两页时，`orca orchestration worker-show --dispatch <id> --json` 显示 `state=ready`，只确认启动。随后若收到「以哪页为准？」的提问，或「第二页打不开，两页一致」的完工报告，分别该查哪条记录？第 6 步的四种情况是处理工作时的判断，不能从 Dispatch 状态表逐项换算。用 `python -I -X utf8 read-map.py receipt` 看对照练习。
+
 ### 怎样读启动和交付回执
 
 先读 `orca orchestration worker-start --help` 末段和 `orca orchestration send --help` 的 Notes。记录 Task、Dispatch、目标与回执中的 `next`。简版退出 0 也可能还没观察到回合，`--json --full` 仅在 ready 时退出 0。启动失败或 `outcome_unknown` 返回 1，查 `failedStage`、`effects`、`residualResources` 和恢复指令。请求结果不明先核实原调用身份、原运行端和 worker 所在端，保留原请求 ID。以本机协调为例，本机请求用 `orca orchestration request-show --environment local --request <id>`，配对机 worker 的回执在原服务器，用 `orca orchestration request-show --environment local --request <id> --on <原服务器>`。原命令若连的是其他 Orca，沿用其 `--environment`。据 `orca orchestration request-show --help`，`absent` 只说明该端当前身份下没有记录，`pending` 仍可能在执行，两者都不能据以另派。`completed` 表示原操作已落地，按原回执核对结果。缺 ID 或无法核实则停报，只有恢复指令要求时才用原 ID 和原参数 `--retry-request`，不要自己换 ID 重发。
@@ -149,6 +155,13 @@ Item 和 Automation 都是**辅助跟踪手段**，不是活着的必经层级�
 | `简版退出=0` | 启动待确认 | 回合可能尚未被观察到 |
 
 未观察到回合、启动就绪、实际执行、任务完成和验收通过分别记录。`worker_done --outcome succeeded` 表示完成了受派工作，即便测试失败也应在正文报告。`failed` 用于无法完成。`status` 不用于催办，答复已有问题用 `reply --id`。
+
+**对照练习 · 两页的价格是否一致**。用 `orca orchestration worker-show --dispatch <id> --json` 查这次派发的 `state`。下面是彼此独立的情境。即使派发状态相同，哪条证据会改变你的决定？
+
+- **成功交付**。报告列出两页同一商品的不同价格，`outcome=succeeded`。回到指定版本重跑比对，复核差异、测试和遗漏。查出差异也能完成调查，能否验收取决于委托范围。
+- **失败**。窗口关闭后 `state=failed`。查 `worker-show --dispatch <id> --json --full` 的错误、存活信息和停机回执。未确认退出先报告，不补派写手。即使已退出也要按 `recover` 核对原因和重试条件。
+- **等输入或授权**。`attention` 含 `input` 时查原消息。「以哪页为准？」有依据就用 `reply --id <消息 ID> --body <答复>` 回答，再核对待答项。若是读目录的权限请求，停下报告。从 escalation 取对应的派发和授权 ID，拒绝时用 `deny --dispatch <id> --prompt <approval_id> --reason <理由>`。仅在用户允许且提示可代理时才可用 `approve`，拿不准交本人决定（见 `orca orchestration approve --help` 和 `wait`）。
+- **能力不符**。同样报 `outcome=succeeded`，但只贴了第一页。用 `orca orchestration worker-read --dispatch <id> --source transcript` 对照读取记录和第二页独有的行。留痕截断先标未验。若确认第二页读取失败且无其他获准来源，退回「两页一致」的结论，先解决访问问题。改派前按 `recover` 核实旧写手已停、熔断和重试位置。
 
 ## 三条岔路
 
@@ -345,6 +358,11 @@ orca orchestration worker-start --environment local --json --full --worktree 'pa
 - **`--worktree` 远程限制**：**远程不能用 `current`**（`Remote current is invalid.`）；远程能用的是 exact remote selector / `new-child` / `new-top-level`（后两者需远程 `--repo`），四个取值见下一节
 - **`--item` 与 `--on` 互斥**：`It can't be combined with --on.` —— 派到别的机器那个命令就挂不了账，只能事后再挂（写法见下一节）
 - **`stopReason=lost` 先别动**：原 agent 可能仍在跑，`unverifiable` 既不授权发信也不授权重试；处置顺序见岔路一
+
+**派前练习 · 从本机切到配对机**。本机 Run 的草稿写着 `--environment local --worktree current --item 8`。现在要去配对机取预览页，试着改写场地和挂账方式，再对照 `orca orchestration worker-start --help`。
+
+- 复用远端已有工区，参数片段可写成 `--environment local --on build --worktree path:/srv/site`（假定已核实服务器名和路径）。去掉 `--item` 及创建参数，派出后在原端用 `orca bot item link 8 dispatch:<id> --environment local` 挂账。
+- 若改为新建，换成 `--worktree new-top-level --repo <远端仓库选择器>`，保留上面的服务器选择。新目录里会有本机未提交的预览页吗？`--on` 不传文件。写入前在目标工区核对归属、HEAD 和未提交差异，按绝对路径抽读版本特有内容。无法预查就只做只读确认。
 
 ## 参数取值（全文档唯一一份；会随版本变，引用前 `orca orchestration worker-start --help` 重验）
 
