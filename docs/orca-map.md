@@ -4,7 +4,7 @@
 `QUIZ.md` 和 `README.md` 引用它，`skills/orca-map` 与 `skills/dispatch-worker` 只留指针——
 **口径详文、参数取值、维护清单都只在本文件此处一份**，别处不存第二份（存过，然后漂移了）。
 
-全面核对基准 Orca 1.4.282。CLI 对账 Orca 1.4.316 仅覆盖 21 条原文、所选上下文与示例选项名，历史实测各看原记录。**瞬时值一律现查，文档里不存这些数字**（存下来就会过期，而且没人会回头改）：
+全面核对基准 Orca 1.4.282。CLI 对账 Orca 1.4.318 仅覆盖 21 条原文、所选上下文与示例选项名，历史实测各看原记录。**瞬时值一律现查，文档里不存这些数字**（存下来就会过期，而且没人会回头改）：
 
 ```bash
 orca bot list          # bot 个数
@@ -51,7 +51,7 @@ Run → Task → Dispatch → Worker
 
 **Worker ≠ Agent。** Worker 是执行实例，Agent 是启动它的执行程序。描述 worker 时要说明执行程序和承载形态。
 
-`orca orchestration worker-start --help`（1.4.316）原文为 `--agent takes an Orca agent id enabled on the worker server, such as claude, codex, copilot, cursor, antigravity, dsh, muse, zcode, opencode, or opencode2.`
+`orca orchestration worker-start --help`（1.4.318）原文为 `--agent takes an Orca agent id enabled on the worker server, such as claude, codex, copilot, cursor, antigravity, dsh, muse, zcode, opencode, or opencode2.`
 
 `such as` 引出的是**开放示例**，可用 ID 取决于 worker 所在服务器启用了哪些 Agent。`pi` 没出现在这句里，同一份帮助另有 `Pi takes a provider/id --model`。
 
@@ -175,7 +175,7 @@ Item 和 Automation 都是**辅助跟踪手段**，不是活着的必经层级�
   - 原文出处提醒（2026-11-29 实测）：`stopReason` 在 `orca orchestration <子命令> --help` 与 `orca agent-context --json` 里**零命中**，只在 **`orca skills get orchestration`** 的 notes 里（`An escalation with stopReason means the worker stopped without …`）。别因为前两处搜不到就说「无依据」，也别把字段名当成能直接查的东西。
 - `state=failed` 只表示派发失败，旧终端仍可能存活。`stopReason=exited` 才是这两者中确认进程退出的信号。先查 `orca orchestration worker-show --dispatch <id> --json --full` 和停机回执。**停机未知时报告阻塞，不重试、不另开 Task 或自己接手当第二写手。** 依据见 `orca skills get orchestration` 和 `orca skills get orchestration --reference references/recovery-and-cleanup.md`。
 - ⚠️ **`--full` 的 `Progress:` 行不是进度判据。** 它只在你用 `task-update --note` 写过时才有（原文 `--note (<= 500 chars, active workers only, omit --id) records passive progress on your active Dispatch without changing status`），对应 JSON 的 `progressNote` / `progressUpdatedAt`，**原地覆盖只留最后一条、不自动写、不累积**（实测：全机 276 条 dispatch 里只有 1 条有它）。判断干到哪一步看 `stage` / `state` / `Agent liveness` / `Next action` / `Attention`，活着的再加 `activity` / `lastActivity`；要细到「正在做什么」只能读终端（`worker-read`）。
-- **重试原 Task**。先确认旧写手退出、原因已变化、回执允许重试，再用原 `--task` 配 `--retry-of <最新失败的 dispatch_id>`。`orca orchestration worker-start --help`（1.4.316）指出同机省略 `--worktree` 和 `--terminal` 时复用原工作区，丢失或未记录则失败。原远程重述相同 `--on`，跨机指定目标 `--worktree`，去远程不能用 `current`。原文 `repeat the same --on to retry on that computer, or pass --worktree to retry on a different machine`。
+- **重试原 Task**。先确认旧写手退出、原因已变化、回执允许重试，再用原 `--task` 配 `--retry-of <最新失败的 dispatch_id>`。`orca orchestration worker-start --help`（1.4.318）指出同机省略 `--worktree` 和 `--terminal` 时复用原工作区，丢失或未记录则失败。原远程重述相同 `--on`，跨机指定目标 `--worktree`，去远程不能用 `current`。原文 `repeat the same --on to retry on that computer, or pass --worktree to retry on a different machine`。
 - **可选机器受恢复指南约束**。已在配对服务器执行过的尝试只可在原远端重试，或结算后回本机（`--environment local`），不能转第三台。去原远端给 `--on <server>`。指南的 `Placement is not inherited` 指引显式选机器，工作区省略行为按上述 help。
 - **熔断**。同一 `--retry-of` 链连续三次启动失败后停止自动重试并报告。worker 自报失败不增加计数。不得换 Task、换 Run 或重置计数绕过。只有用户明确要求重试或重新分配时，所属 Run 的当前协调者才可用 `worker-list --run <id> --include-remote`、`worker-show` 和 `worker-read` 检查所有留存尝试。按 `orca orchestration worker-list --help`，默认最多 100 条本地记录，`--include-remote` 依赖主机支持。按 `nextCursor` 原样传 `--cursor` 直到取完，远端用 `--on <原服务器>` 单独核实并使用该端自己的游标。缺页、游标循环、远端未核实或仍有未决尝试就停报。确认已结算且旧写手安全后，在原 Run 用 `task-update --id <task> --status ready --run <id>` 重开同一 Task，再用 `worker-start --task <task> --run <id>` 加明确的场地和执行程序启动新序列，不对熔断的 Dispatch 再给 `--retry-of`。依据为 `orca skills get orchestration --reference references/recovery-and-cleanup.md` 的 “User-directed recovery after the breaker”。
 - 不传 `--terminal` 时，`--agent` 默认沿用原值。目标支持且两项都省略时，`--model` 和 `--effort` 成对继承。在本机重试远程拥有的 Dispatch 只保留 `--agent`（原文 `Retrying a remote-owned Dispatch here keeps only --agent, not --model or --effort`）。用 `--json --full` 核对新 Dispatch 的 `retryOfDispatchId`。
@@ -400,7 +400,7 @@ orca orchestration worker-start --environment local --json --full --worktree 'pa
 
 # 命令面
 
-Orca 1.4.316 的 `orca orchestration --help` 列出 30 个子命令。命令数按帮助的 Commands 列表计，`approve` 有独立帮助但不在其中。前面的章节讲**概念与判断**；这一节讲**你手边到底有哪些命令**。不常用的命令不必背，但要知道它存在——否则会绕着弯做事。
+Orca 1.4.318 的 `orca orchestration --help` 列出 30 个子命令。命令数按帮助的 Commands 列表计，`approve` 有独立帮助但不在其中。前面的章节讲**概念与判断**；这一节讲**你手边到底有哪些命令**。不常用的命令不必背，但要知道它存在——否则会绕着弯做事。
 
 ## 你日常用的（十一个）
 
@@ -432,7 +432,7 @@ Orca 1.4.316 的 `orca orchestration --help` 列出 30 个子命令。命令数�
 
 ## `send --type` 有八种（不是三种）
 
-`orca orchestration send --help`（1.4.316）的 `--type <type>` 选项给出完整枚举。通常默认 `status`。给 `--to bot:<name>` 发信且未用 `--on` 或 `--on-client` 时，**必须显式指定** `--type handoff`、`--type question` 或 `--type status`。其中 `--chat new` 只接受 `handoff` 或 `question`。
+`orca orchestration send --help`（1.4.318）的 `--type <type>` 选项给出完整枚举。通常默认 `status`。给 `--to bot:<name>` 发信且未用 `--on` 或 `--on-client` 时，**必须显式指定** `--type handoff`、`--type question` 或 `--type status`。其中 `--chat new` 只接受 `handoff` 或 `question`。
 
 选项原文为 `status (default, except --to bot:<name> without --on or --on-client, which needs an explicit --type handoff, question or status), dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, or question`。
 
@@ -475,7 +475,7 @@ gemini skills list --all       # 用户级读 ~/.agents/skills
 
 ## 两个已退役的命令
 
-本机 1.4.316 执行 `orca orchestration coordinator-start --help` 或 `orca orchestration coordinator-stop --help` 均显示 `Unknown command`。使用 Run、Task 和 `worker-start`。
+本机 1.4.318 执行 `orca orchestration coordinator-start --help` 或 `orca orchestration coordinator-stop --help` 均显示 `Unknown command`。使用 Run、Task 和 `worker-start`。
 
 ---
 

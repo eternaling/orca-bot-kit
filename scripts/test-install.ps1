@@ -500,3 +500,117 @@ New-Item -ItemType Junction -Path $badLink -Target $foreign | Out-Null
 Assert-Rejected { & $install -BotName tester -GlobalSkills } '链接指向异常' -Rollback
 Assert-Rejected { & $update -BotName tester -Check } '链接指向异常' -Rollback
 Write-Host 'PASS CodeBuddy 默认、自定义及异常用户根不改变项目入口，显式授权也拒绝错链'
+
+# 独立 bot，A 为真实模板，B 为上面构造的升级包。恢复 B 的自定义路径锚点。
+Write-Fixture "$b\skills\orca-map\SKILL.md" ($originalSkill + "`n" + '`~/.orca/docs/orca-map/orca-map.md`')
+$homeBot = "$HOME\.orca\bots\merged"
+$real = "$homeBot\skills"
+$aliasRoot = "$homeBot\.agents\skills"
+$merged = @{ BotName='merged'; DocsDir="$HOME\merged docs"; SkipPiTrust=$true }
+Write-Fixture "$homeBot\bot.json" '{"agent":"pi"}'
+Write-Fixture "$real\other\SKILL.md" 'unrelated'
+[void][IO.Directory]::CreateDirectory("$homeBot\.agents")
+New-Item -ItemType Junction -Path $aliasRoot -Target $real | Out-Null
+try {
+    # 文件和目录都缺时只能写真实路径。检查在安装前须失败，补齐后入口可读。
+    Assert-Rejected { & $update @merged -Check } '未通过' -Rollback -IncludeBackups
+    & $install @merged 6>$null
+    & $update @merged -Check 6>$null
+    foreach ($skill in 'orca-map','dispatch-worker') {
+        Assert-Test (-not (Get-Item -LiteralPath "$real\$skill").LinkType) '创建了自指链接'
+        Assert-Test ([IO.File]::ReadAllText("$aliasRoot\$skill\SKILL.md").Contains("$($merged.DocsDir)\orca-map.md")) '专用地图路径未渲染'
+    }
+    $repeat = & $install @merged 6>&1 | Out-String
+    Assert-Test ($repeat -match 'root-link' -and $repeat -match '实际写入内容 0 份') '根链接重复安装不幂等'
+    [IO.File]::Delete("$real\dispatch-worker\SKILL.md")
+    Assert-Rejected { & $update @merged -Check } '未通过' -Rollback -IncludeBackups
+    & $install @merged 6>$null
+
+    # 故意在写完后失败。回退及清单只能涉及真实文件，不能覆盖或拆掉 junction。
+    $engine = "$b\scripts\install-files.ps1"
+    $raw = [IO.File]::ReadAllBytes($engine)
+    try {
+        [IO.File]::WriteAllText($engine, $modified, [Text.UTF8Encoding]::new($true))
+        Assert-Rejected { & $update @merged -Repo $b -NoPull } '已回退.*fault-postcheck' -Rollback
+    } finally { [IO.File]::WriteAllBytes($engine, $raw) }
+    & $update @merged -Check 6>$null
+    & $update @merged -Repo $b -NoPull 6>$null
+    & $update @merged -Repo $b -Check 6>$null
+    $manifests = Get-ChildItem "$HOME\.orca\backups" -Filter manifest.json -Recurse
+    $targets = foreach ($m in $manifests) {
+        foreach ($record in ([IO.File]::ReadAllText($m.FullName) | ConvertFrom-Json)) {
+            if ($record.Target.StartsWith("$homeBot\")) { $record.Target }
+        }
+    }
+    Assert-Test (@($targets -eq "$real\orca-map\SKILL.md").Count -eq 2) '升级和回退前各应备份一次真实技能'
+    Assert-Test (-not ($targets -like "$aliasRoot\*")) '备份不应经过根链接'
+    Assert-Test ([IO.File]::ReadAllText("$real\other\SKILL.md") -ceq 'unrelated') '非套件技能被改写'
+    Assert-Test ((Get-Item -LiteralPath $aliasRoot).LinkType -eq 'Junction') '原根链接被替换'
+} finally { [IO.Directory]::Delete($aliasRoot) }
+Write-Host 'PASS 项目根 junction 初装、缺件、幂等、升级、清单及失败回退'
+
+Write-Fixture "$homeBot\bot.json" '{"agent":"claude"}'
+$aliasRoot = "$homeBot\.claude\skills"
+& $install @merged 6>$null
+foreach ($skill in 'orca-map','dispatch-worker') {
+    $item = Get-Item -LiteralPath "$aliasRoot\$skill"
+    Assert-Test ($item.LinkType -eq 'Junction') '合并前缺少逐项链接'
+    [IO.Directory]::Delete($item.FullName)
+}
+[IO.Directory]::Delete($aliasRoot)
+New-Item -ItemType Junction -Path $aliasRoot -Target $real | Out-Null
+try {
+    & $update @merged -Check 6>$null
+    Write-Fixture "$real\orca-map\SKILL.md" 'stale'
+    Assert-Rejected { & $update @merged -Check } '未通过' -Rollback -IncludeBackups
+    & $install @merged 6>$null
+    & $update @merged -Check 6>$null
+} finally { [IO.Directory]::Delete($aliasRoot) }
+Write-Host 'PASS Claude 逐项入口合并为根链接，过期内容仍检出'
+
+function Assert-RootRejected([string]$Pattern) {
+    Assert-Rejected { & $install @merged } $Pattern -Rollback -IncludeBackups
+    Assert-Rejected { & $update @merged -Repo $b -NoPull } $Pattern -Rollback -IncludeBackups
+    Assert-Rejected { & $update @merged -Check } $Pattern -Rollback -IncludeBackups
+}
+$relay = "$homeBot\relay"
+New-Item -ItemType Junction -Path $relay -Target $real | Out-Null
+try {
+    foreach ($bad in "$bot\skills",$foreign,$relay,"$real\orca-map") {
+        New-Item -ItemType Junction -Path $aliasRoot -Target $bad | Out-Null
+        try { Assert-RootRejected '根链接指向异常' }
+        finally { [IO.Directory]::Delete($aliasRoot) }
+    }
+} finally { [IO.Directory]::Delete($relay) }
+[IO.Directory]::Delete("$homeBot\.claude")
+New-Item -ItemType Junction -Path "$homeBot\.claude" -Target $foreign | Out-Null
+try { Assert-RootRejected '重解析点' }
+finally { [IO.Directory]::Delete("$homeBot\.claude") }
+[void][IO.Directory]::CreateDirectory("$homeBot\.claude")
+New-Item -ItemType Junction -Path $aliasRoot -Target $real | Out-Null
+try {
+    [IO.Directory]::Move($real,"$homeBot\moved")
+    try {
+        Assert-RootRejected '根链接指向异常'
+        New-Item -ItemType Junction -Path $real -Target "$homeBot\moved" | Out-Null
+        try { Assert-RootRejected '重解析点' }
+        finally { [IO.Directory]::Delete($real) }
+    } finally { [IO.Directory]::Move("$homeBot\moved",$real) }
+    [IO.Directory]::Move("$real\orca-map","$homeBot\saved")
+    New-Item -ItemType Junction -Path "$real\orca-map" -Target "$homeBot\saved" | Out-Null
+    try { Assert-RootRejected '重解析点' }
+    finally { [IO.Directory]::Delete("$real\orca-map") }
+    [IO.Directory]::Move("$homeBot\saved","$real\orca-map")
+    New-Item -ItemType HardLink -Path "$homeBot\duplicate" -Target "$real\orca-map\SKILL.md" | Out-Null
+    try { Assert-RootRejected '硬链接' }
+    finally { [IO.File]::Delete("$homeBot\duplicate") }
+} finally { [IO.Directory]::Delete($aliasRoot) }
+Write-Fixture "$homeBot\bot.json" '{"agent":"zcode"}'
+[void][IO.Directory]::CreateDirectory("$HOME\.zcode")
+$globalRoot = "$HOME\.zcode\skills"
+New-Item -ItemType Junction -Path $globalRoot -Target $real | Out-Null
+try {
+    $merged.GlobalSkills = $true
+    Assert-RootRejected '重解析点'
+} finally { [IO.Directory]::Delete($globalRoot) }
+Write-Host 'PASS 跨 bot、错根、中转、父级链接、嵌套链接、硬链接及用户级根拒写'

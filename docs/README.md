@@ -1,6 +1,6 @@
 # docs/ — 定版地图
 
-查 Orca 的结构与行为，以[地图原文](orca-map.md)为准。安装、升级和验证请从[仓库使用说明](../README.md)进入。从 v4.5.0 或未打标签的 4.6.0 迁移到 5.0.0 前，先按[升级说明](../README.md#更新已经装过的-bot)核对提取工具、共享目录和 omp 入口。
+查 Orca 的结构与行为，以[地图原文](orca-map.md)为准。安装、升级和验证请从[仓库使用说明](../README.md)进入。从 v4.5.0 或未打标签的 4.6.0 迁移到 5.0.1 前，先按[升级说明](../README.md#更新已经装过的-bot)核对提取工具、共享目录和 omp 入口。
 
 - **按需查阅**　在可信仓库根目录执行 `python -I -X utf8 docs/read-map.py start`。更多场景见[读取入口](../README.md#按需读取)，依据不足时读同一份完整原文。
 - **安装与更新**　先看[共享目录和 pi 信任范围](../README.md#安装四样一起装)，再查[支持矩阵](../README.md#支持矩阵每个-agent-的技能装到哪)。[更新](../README.md#更新已经装过的-bot)和只读核验都从可信目标包运行。
@@ -22,7 +22,7 @@
 - 包版本：见仓库根目录 `VERSION`
 - 定版日期：2026-11-29
 - **判据核对基准**：Orca **1.4.282**——判据最后一次逐条核过 Orca 的版本（`orca bot list` / `orca repo list` / `orca automations list` / `orca orchestration worker-show` / `agent-context --json` 实测）
-- **当前对账版本**为 `orca-baseline.txt` 中的 `1.4.316`。`scripts/drift.sh` 用它跟 `orca --version` 比，仅覆盖 21 条 CLI 原文、所选上下文与示例选项名。另比对了编排命令清单和本机 Provider 资源，并用 `--dry-run` 复核 CodeBuddy 技能目录，见[支持矩阵](../README.md#支持矩阵每个-agent-的技能装到哪)。其他实测记录保留各自的版本。
+- **当前对账版本**为 `orca-baseline.txt` 中的 `1.4.318`。`scripts/drift.sh` 用它跟 `orca --version` 比，仅覆盖 21 条 CLI 原文、所选上下文与示例选项名。另比对了编排命令清单和本机 Provider 资源，并用 `--dry-run` 复核 CodeBuddy 技能目录，见[支持矩阵](../README.md#支持矩阵每个-agent-的技能装到哪)。其他实测记录保留各自的版本。
 - 升级或判据变更的经过见仓库根目录 `CHANGELOG.md`
 - **瞬时值不写进文档**（bot 个数、项目数、automation 数、工作区根目录）：一律现查
 

@@ -179,15 +179,16 @@ foreach ($skill in $skillNames) {
     $canonical = Join-Path $expected 'SKILL.md'
     foreach ($t in $Targets) {
         $path = Join-Path $t.Root "$($t.Rel)\$skill"
-        $kind = Get-KitEntry $path $expected
-        if ($kind -eq 'link') { Write-Host "   已有链接（链接未改）：$path" -ForegroundColor DarkGray }
+        $project = $t.Kind -eq '项目级'
+        $kind = Get-KitEntry $path $expected -Project:$project
+        if ($kind -in 'link','root-link') { Write-Host "   已有链接（链接未改）：$path" -ForegroundColor DarkGray }
         # 用户级目录须显式授权才能写。已有正确的 junction 会跟随本 bot 的文件更新。
         if ($t.Kind -eq '用户级' -and -not $GlobalSkills -and -not $Check) {
             if ($kind -eq 'missing' -or ($kind -eq 'copy' -and -not (Test-KitText $src (Join-Path $path 'SKILL.md')))) {
                 throw "用户级入口缺失或过期，请确认影响范围后用 -GlobalSkills 更新：$path"
             }
         }
-        $Entries.Add(@{ Path = $path; Expected = $expected; Source = $src; Kind = $kind })
+        $Entries.Add(@{ Path = $path; Expected = $expected; Source = $src; Kind = $kind; Project = $project })
         if ($kind -eq 'copy' -and -not $Check -and ($t.Kind -eq '项目级' -or $GlobalSkills)) {
             $copy = Join-Path $path 'SKILL.md'
             if ([IO.File]::Exists($copy) -and [IO.File]::ReadAllText($copy) -notmatch "(?m)^name:\s*$skill\s*$" -and

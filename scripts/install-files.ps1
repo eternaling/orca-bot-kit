@@ -1,4 +1,4 @@
-﻿# 安装与 -Check 共用清单。只允许技能入口本身是指向本 bot 的 junction。
+﻿# 安装与 -Check 共用清单。项目技能根的特例只在 Get-KitEntry 中处理。
 function Assert-KitPath([string]$Path, [switch]$Directory) {
     $current = $Path
     while ($current) {
@@ -212,8 +212,82 @@ function Add-KitReviews([string]$Source, [string]$Target) {
     }
 }
 
-function Get-KitEntry([string]$Path, [string]$Expected) {
-    Assert-KitPath ([IO.Path]::GetDirectoryName($Path)) -Directory
+# Windows PowerShell 5.1 没有目录文件 ID API。仅遇到项目根 junction 时加载，
+# 从句柄核对卷、文件 ID 及文件链接数，不能只信链接显示名或路径字符串。
+function Assert-KitSameItem([string]$AliasPath, [string]$RealPath) {
+    if (-not ('OrcaBotKit.FileIdentity' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+namespace OrcaBotKit {
+    public static class FileIdentity {
+        [StructLayout(LayoutKind.Sequential)]
+        struct Info {
+            public uint Attributes;
+            public System.Runtime.InteropServices.ComTypes.FILETIME Created, Accessed, Written;
+            public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+        }
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        static extern SafeFileHandle CreateFile(string name, uint access, uint share,
+            IntPtr security, uint creation, uint flags, IntPtr template);
+        [DllImport("kernel32.dll", SetLastError=true)]
+        static extern bool GetFileInformationByHandle(SafeFileHandle file, out Info info);
+
+        static Info Read(string path) {
+            // OPEN_EXISTING + FILE_FLAG_BACKUP_SEMANTICS，跟随入口，只取元数据。
+            using (var h = CreateFile(path, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero)) {
+                Info info;
+                if (h.IsInvalid || !GetFileInformationByHandle(h, out info))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                return info;
+            }
+        }
+        public static bool Same(string alias, string real) {
+            Info a = Read(alias), b = Read(real);
+            return (b.IndexHigh != 0 || b.IndexLow != 0) && a.Volume == b.Volume &&
+                a.IndexHigh == b.IndexHigh && a.IndexLow == b.IndexLow &&
+                ((b.Attributes & 16) != 0 || (a.Links == 1 && b.Links == 1));
+        }
+    }
+}
+'@
+    }
+    if (-not [OrcaBotKit.FileIdentity]::Same($AliasPath, $RealPath)) {
+        throw "项目技能入口与真实路径身份不符或存在硬链接：$AliasPath"
+    }
+}
+
+function Get-KitEntry([string]$Path, [string]$Expected, [switch]$Project) {
+    $root = [IO.Path]::GetDirectoryName($Path)
+    if ($Project) {
+        Assert-KitPath ([IO.Path]::GetDirectoryName($root)) -Directory
+        try { $rootAttr = [IO.File]::GetAttributes($root) }
+        catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return 'missing' }
+        if ($rootAttr -band [IO.FileAttributes]::ReparsePoint) {
+            # Expected 来自本 bot 的固定清单。拒绝中转、路径折叠、悬空和其他重解析点。
+            $real = [IO.Path]::GetDirectoryName($Expected)
+            Assert-KitPath $real -Directory
+            if (-not [IO.Directory]::Exists($real)) { throw "项目技能根链接指向异常：缺少 $real" }
+            $link = Get-Item -LiteralPath $root -Force
+            if (-not $link.PSIsContainer -or $link.LinkType -ne 'Junction' -or
+                @($link.Target).Count -ne 1 -or
+                -not [string]::Equals([string]$link.Target, $real, [StringComparison]::OrdinalIgnoreCase)) {
+                throw "项目技能根链接指向异常：$root，应直达 $real"
+            }
+            Assert-KitSameItem $root $real
+            Assert-KitPath $Expected -Directory
+            $file = Join-Path $Expected 'SKILL.md'
+            Assert-KitPath $file
+            if ([IO.Directory]::Exists($Expected)) { Assert-KitSameItem $Path $Expected }
+            if ([IO.File]::Exists($file)) { Assert-KitSameItem (Join-Path $Path 'SKILL.md') $file }
+            # 缺件也只由真实 skills 清单补齐，绝不能在别名下建副本或自指链接。
+            return 'root-link'
+        }
+    }
+    Assert-KitPath $root -Directory
     try { $attr = [IO.File]::GetAttributes($Path) }
     catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return 'missing' }
     if (-not ($attr -band [IO.FileAttributes]::Directory)) { throw "技能入口必须是目录：$Path" }
@@ -247,7 +321,7 @@ function Assert-KitInstalled {
         }
     }
     foreach ($entry in $Entries) {
-        $kind = Get-KitEntry $entry.Path $entry.Expected
+        $kind = Get-KitEntry $entry.Path $entry.Expected -Project:$entry.Project
         $entry.Kind = $kind
         if ($kind -eq 'missing' -or -not (Test-KitText $entry.Source (Join-Path $entry.Path 'SKILL.md'))) {
             Write-Host "过期或缺失的技能入口  $($entry.Path)"
@@ -273,6 +347,7 @@ function New-KitDirectory([string]$Path) {
 }
 
 function Set-KitFile($File) {
+    Assert-KitPath $File.Target
     $parent = [IO.Path]::GetDirectoryName($File.Target)
     New-KitDirectory $parent
     $tmp = Join-Path $parent ([IO.Path]::GetRandomFileName())
@@ -302,6 +377,7 @@ function Invoke-KitInstall {
         Write-Host "备份目录：$backup"
         $i = 0
         foreach ($file in $existing) {
+            Assert-KitPath $file.Target
             $file.Backup = Join-Path $backup "$i.bak"
             [IO.File]::Copy($file.Target, $file.Backup)
             $i++
@@ -315,6 +391,7 @@ function Invoke-KitInstall {
         foreach ($file in $changes) { Set-KitFile $file }
         foreach ($entry in $Entries) {
             if ($entry.Kind -ne 'missing') { continue }
+            Assert-KitPath ([IO.Path]::GetDirectoryName($entry.Path)) -Directory
             New-KitDirectory ([IO.Path]::GetDirectoryName($entry.Path))
             try {
                 New-Item -ItemType Junction -Path $entry.Path -Target $entry.Expected -ErrorAction Stop | Out-Null
@@ -334,9 +411,14 @@ function Invoke-KitInstall {
         while ($Undo.Count) {
             $step = $Undo.Pop()
             try {
-                if ($step.Directory) { [IO.Directory]::Delete($step.Directory, $false) }
-                elseif ($step.Backup) { [IO.File]::Copy($step.Backup, $step.Target, $true) }
-                else { [IO.File]::Delete($step.Target) }
+                if ($step.Directory) {
+                    Assert-KitPath ([IO.Path]::GetDirectoryName($step.Directory)) -Directory
+                    [IO.Directory]::Delete($step.Directory, $false)
+                } else {
+                    Assert-KitPath $step.Target
+                    if ($step.Backup) { [IO.File]::Copy($step.Backup, $step.Target, $true) }
+                    else { [IO.File]::Delete($step.Target) }
+                }
             } catch { $errors += $_.Exception.Message }
         }
         if ($errors.Count) { throw "安装失败：$cause。回退不完整：$errors。备份：$backup" }

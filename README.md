@@ -2,9 +2,9 @@
 
 帮助 Orca bot 派发 worker，也帮助验收人核对交付。用 [orca-map](skills/orca-map/SKILL.md) 查结构与参数，用 [dispatch-worker](skills/dispatch-worker/SKILL.md) 选工作区、读回执、判断能否安全重试。两项技能共用一份[地图](docs/orca-map.md)，不安装也能直接查阅。
 
-**包版本 `5.0.0`** · [变更记录](CHANGELOG.md) · [版本标签](https://github.com/eternaling/orca-bot-kit/tags) · [路线图](ROADMAP.md)
+**包版本 `5.0.1`** · [变更记录](CHANGELOG.md) · [版本标签](https://github.com/eternaling/orca-bot-kit/tags) · [路线图](ROADMAP.md)
 
-从 v4.5.0 或未打标签的 4.6.0 [升级到 5.0.0](#更新已经装过的-bot) 时，请先检查文档目录中的 `read-map.py` 和 omp 技能入口。包号标识源码内容，正式发布状态请核对标签及其指向的提交。
+从 v4.5.0 或未打标签的 4.6.0 [升级到 5.0.1](#更新已经装过的-bot) 时，请先检查文档目录中的 `read-map.py` 和 omp 技能入口。包号标识源码内容，正式发布状态请核对标签及其指向的提交。
 
 | 能力 | 可以用它做什么 |
 |---|---|
@@ -32,12 +32,12 @@ python -I -X utf8 docs/read-map.py start
 <details>
 <summary>查看包清单、版本依据与 CLI 枚举</summary>
 
-**判据核对基准 Orca `1.4.282`** 是上次逐条核对的版本。**当前对账版本 `1.4.316`** 只覆盖 21 条 CLI 原文、所选上下文与示例选项名。用 `orca --version` 查本机版本。
+**判据核对基准 Orca `1.4.282`** 是上次逐条核对的版本。**当前对账版本 `1.4.318`** 只覆盖 21 条 CLI 原文、所选上下文与示例选项名。用 `orca --version` 查本机版本。
 
 | 事实 | 值 | 依据 |
 | --- | --- | --- |
-| 包版本 | `5.0.0` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
-| 判据核对基准 / 对账版本 | Orca `1.4.282` / `1.4.316` | 全面核对基准见 `docs/README.md` 与生成页页头。对账版本见 `orca-baseline.txt`，运行 `orca --version` 查本机版本 |
+| 包版本 | `5.0.1` | 根目录 `VERSION`；`check.sh` 第 3 项核它与 CHANGELOG 首节一致 |
+| 判据核对基准 / 对账版本 | Orca `1.4.282` / `1.4.318` | 全面核对基准见 `docs/README.md` 与生成页页头。对账版本见 `orca-baseline.txt`，运行 `orca --version` 查本机版本 |
 | 安装内容 | 四样，五个目标路径 | 文档目录（五份文档和提取工具）、两个技能目录、判据册、判分标准 |
 | 技能策略 | [支持矩阵](#支持矩阵每个-agent-的技能装到哪) | `scripts/providers.json` 同时生成安装表和矩阵 |
 | 自测几题 | **24 题**（编号 1–24 连续） | `docs/QUIZ.md` 标题「24 问」与正文「**共 24 题**」 |
@@ -115,7 +115,9 @@ Windows 安装器按 pi 的 JavaScript `toLowerCase()` 比较完整路径，原�
 <details>
 <summary>Windows 手装核验与 macOS / Linux 的 pi 示例</summary>
 
-**Windows**　优先使用上面的安装脚本。手装时按五路径表逐项复制，使用 PowerShell 建立入口。用 `Get-Item -Force -LiteralPath <入口路径> | Format-List FullName,LinkType,Target` 分别确认两个 junction 的目标均为本 bot 对应的 `skills/<name>`，并检查两份 `SKILL.md` 的内容。入口已存在不能直接跳过，Git Bash 下 `cmd /c mklink` 曾返回 0 却未建成链接。最后运行同范围 `-Check`。
+**Windows**　优先使用上面的安装脚本。手装时按五路径表逐项复制，先用 `Get-Item -Force -LiteralPath <入口路径> | Format-List FullName,LinkType,Target` 核对项目技能根，再核对两项技能。普通目录下的逐项 junction 应分别指向本 bot 的 `skills/<name>`。检查两份 `SKILL.md` 的内容，最后运行同范围 `-Check`。
+
+**已有整目录链接（v5.0.1 起）**　例如 `<bot>/.agents/skills` 或 `<bot>/.claude/skills` 整体为 junction 时，仅接受项目入口直接指向本 bot 的真实 `skills` 目录。脚本同时核对路径、卷和文件身份，两项受管技能及其 `SKILL.md` 不得再跳转。安装、升级和回退只改真实路径，缺件也不在链接下另建入口。用户级根、错链及无法核实的目标仍会中止。请保持目录布局稳定，暂停其他写入后再安装。v5.0.0 会拒绝这种根链接，不要为通过旧检查而拆掉已有链接。
 
 **macOS / Linux**　以下为 Bash、Python 3.8+ 和默认路径的 pi 示例，需从可信仓库根目录执行。把 `my-bot` 换成已确认的单个目录名。脚本只接受新入口或已有正确的绝对符号链接。它在独占目录备份将覆盖的文件并记录链接，**不改信任表**。其他 agent 请另按矩阵选入口，不能照搬 pi 路径。
 
@@ -227,7 +229,7 @@ PY
 <details>
 <summary>展开完整矩阵、证据来源和本机对照命令</summary>
 
-`scripts/providers.json` 是本包的安装策略源。`python scripts/providers.py` 核验矩阵和安装表。以下只读命令适用于 Windows PowerShell，资源布局以 Orca 1.4.316 为参照。
+`scripts/providers.json` 是本包的安装策略源。`python scripts/providers.py` 核验矩阵和安装表。以下只读命令适用于 Windows PowerShell，资源布局以 Orca 1.4.318 为参照。
 
 ```powershell
 $resources = Split-Path (Split-Path (Get-Command orca).Source)
@@ -239,7 +241,7 @@ orca agent installed --environment local --json
 
 表内 registry 两列依次为 `workspaceSegments`、`globalSegments`，括号是 `homeEnv`。项目路径相对 bot 家目录。空值不证明无法加载，扫描根只证明 Orca 会扫描。CLI 键只用于社区安装工具。
 
-**CodeBuddy**（Windows 本机 Orca 1.4.315 实测，1.4.316 复核）。用 `orca skills install --skill orca-cli --agent codebuddy --dry-run --json` 查看计划中的 `role: agent`。全局默认用 `~/.codebuddy/skills`，有效的 `CODEBUDDY_CONFIG_DIR` 优先，直接在其下接 `skills`。本机 CLI 去掉首尾空白并规范化绝对路径，空白、相对路径、盘根、用户家目录本身或其祖先均未覆盖默认值。合法目录可以在家目录外，先核对目标再决定是否授权。加 `--local` 时，已有的项目 `.codebuddy/skills` 不受该变量影响，缺少此目录时本机计划仅列共享入口。核对依据为 `orca skills install --help` 和 `app.asar.unpacked/out/main/chunks/node-cli-desktop-*.js` 的 `homeEnv` 与 `providerRootOverrides`。
+**CodeBuddy**（Windows 本机 Orca 1.4.315 实测，1.4.318 复核）。用 `orca skills install --skill orca-cli --agent codebuddy --dry-run --json` 查看计划中的 `role: agent`。全局默认用 `~/.codebuddy/skills`，有效的 `CODEBUDDY_CONFIG_DIR` 优先，直接在其下接 `skills`。本机 CLI 去掉首尾空白并规范化绝对路径，空白、相对路径、盘根、用户家目录本身或其祖先均未覆盖默认值。合法目录可以在家目录外，先核对目标再决定是否授权。加 `--local` 时，已有的项目 `.codebuddy/skills` 不受该变量影响，缺少此目录时本机计划仅列共享入口。核对依据为 `orca skills install --help` 和 `app.asar.unpacked/out/main/chunks/node-cli-desktop-*.js` 的 `homeEnv` 与 `providerRootOverrides`。
 
 本包安装、更新和 `-Check` 始终以 bot 下的 `.codebuddy/skills` 为项目入口，缺失时安装可补建。即使传 `-GlobalSkills` 也不改用或追加用户级入口。项目路径经过异常链接时中止，不回退到用户目录。尚未验证 CodeBuddy 新会话加载。
 
@@ -304,7 +306,9 @@ orca agent installed --environment local --json
 
 ## 更新已经装过的 bot
 
-**从 v4.5.0 或未打标签的 4.6.0 直接升级到 5.0.0。** 4.6.0 开发期间的不同提交共用包号，部分副本已有下列改动。先取得可信目标包，从它的根目录运行更新和核验。旧包可能没有 `update.ps1`，也可能漏查工具与入口。
+**从 v5.0.0 升级。** 如果项目技能根已是直达本 bot 真实 `skills` 的 junction，保留原链接，直接在新版包中按下方步骤核验和更新。若仍报路径异常，先核对链接目标和两项技能，勿拆链重试。
+
+**从 v4.5.0 或未打标签的 4.6.0 直接升级到 5.0.1。** 4.6.0 开发期间的不同提交共用包号，部分副本已有下列改动。先取得可信目标包，从它的根目录运行更新和核验。旧包可能没有 `update.ps1`，也可能漏查工具与入口。
 
 1. **核对来源。** 对照可信发布记录核实仓库和目标提交。Git 副本用 `git remote -v`、`git rev-parse HEAD`、`git status --short --untracked-files=all` 核对，使用干净副本。ZIP 请从已核实的提交取得，解压至新目录。不要把新文件叠到旧包上。
 2. **备份并协调共享目录。** 留存原包、提交和安装参数。在安装目录之外备份原地图目录、两项技能、判据册、判分标准、`bot.json` 和适用的 pi 信任表。记录各入口的归属、链接目标或独立副本内容，以及原先不存在的路径。默认地图共享，更新一个 bot 会影响所有共用者。先约定升级和回退时间，再逐个升级获授权的 bot 并分别核验技能。
